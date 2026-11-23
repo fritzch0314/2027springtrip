@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v52',
+  version: 'v53',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -2975,23 +2975,25 @@ function renderExp(){
             <h3 style="margin:0;font-size:.98rem">👥 每人收支明細</h3>
             <small style="color:var(--muted);font-size:.74rem">點成員核帳 ↗</small>
           </div>
-          <table class="exp-bal-tbl">
-            <thead><tr><th>成員</th><th>已付</th><th>應攤</th><th>結餘</th></tr></thead>
-            <tbody>
-              ${m.map(n => {
-                const bTwd = Math.round((bal[n] || 0) * rate);
-                const cls = bTwd > 0 ? 'pos' : bTwd < 0 ? 'neg' : '';
-                const sign = bTwd > 0 ? '+' : bTwd < 0 ? '-' : '';
-                const active = expState.member === n ? 'is-selected' : '';
-                return `<tr class="exp-bal-row ${active}" data-member="${esc(n)}" title="點擊查看 ${esc(n)} 相關明細">
-                  <td><b>${esc(n)}</b><span class="exp-bal-chev" aria-hidden="true">›</span></td>
-                  <td>${fTwd(paid[n] || 0)}</td>
-                  <td>${fTwd(share[n] || 0)}</td>
-                  <td class="exp-bal-net ${cls}">${sign}NT$${Math.abs(bTwd).toLocaleString()}</td>
-                </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
+          <div class="exp-bal-wrap">
+            <table class="exp-bal-tbl">
+              <thead><tr><th>成員</th><th>已付</th><th>應攤</th><th>結餘</th></tr></thead>
+              <tbody>
+                ${m.map(n => {
+                  const bTwd = Math.round((bal[n] || 0) * rate);
+                  const cls = bTwd > 0 ? 'pos' : bTwd < 0 ? 'neg' : '';
+                  const sign = bTwd > 0 ? '+' : bTwd < 0 ? '-' : '';
+                  const active = expState.member === n ? 'is-selected' : '';
+                  return `<tr class="exp-bal-row ${active}" data-member="${esc(n)}" title="點擊查看 ${esc(n)} 相關明細">
+                    <td><b>${esc(n)}</b><span class="exp-bal-chev" aria-hidden="true">›</span></td>
+                    <td>${fTwd(paid[n] || 0)}</td>
+                    <td>${fTwd(share[n] || 0)}</td>
+                    <td class="exp-bal-net ${cls}">${sign}NT$${Math.abs(bTwd).toLocaleString()}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         ${list.length ? `<div class="box exp-card">
