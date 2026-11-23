@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v53',
+  version: 'v54',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -836,7 +836,7 @@ function renderDay(){
     side += `<div class="box"><h3>🏨 今晚住宿</h3>
       <div class="hotelname">${esc(d.hotel)}</div>
       <div class="hotel-side-btns">
-        <a class="btn primary" href="${mapUrl(d.hotel)}" target="_blank" rel="noopener">🗺️ 開啟地圖導航</a>
+        <a class="btn primary" href="${mapUrl(d.hotel)}" target="_blank" rel="noopener">🗺️ Google 地圖</a>
         ${hObj ? `<button type="button" class="btn" onclick="openTaxiModal('${hObj.key}')">🚖 秀給司機看</button>` : ''}
       </div></div>`;
   } else {
@@ -1029,7 +1029,7 @@ function renderBookings(){
       <div class="bk-hero-top">
         <div>
           <div class="bk-hero-title">🎟️ 訂票提醒 · 已訂 <b>${doneCnt} / ${activeTotal}</b> 項（${pct}%）</div>
-          <div class="bk-hero-sub">🔥 待訂 ${openWaitCnt} · ⏳ 即將 ${upcomingCnt}${skippedCnt ? ` · 🚫 免訂 ${skippedCnt}` : ''} · ⏰ 台／日時間${cloudSync.pillHtml() ? ` · ${cloudSync.pillHtml()}` : ''}</div>
+          <div class="bk-hero-sub"><span>🔥 待訂 ${openWaitCnt} · ⏳ 即將 ${upcomingCnt}${skippedCnt ? ` · 🚫 免訂 ${skippedCnt}` : ''} · ⏰ 台／日時間</span>${cloudSync.pillHtml()}</div>
         </div>
         <div class="bk-hero-actions">
           <button type="button" class="hero-pill-btn ${bqActive ? 'active' : ''}" id="toggleBqBtn">🔍 搜尋</button>
@@ -1142,9 +1142,9 @@ function renderBookings(){
           ${subHtml}
           <input type="text" class="bk-note-inp" data-note-id="${b.id}" value="${esc(notesMap[b.id]||'')}" placeholder="📝 填寫預約編號、訂位時間或備忘錄（自動儲存）…">
           <div class="bk-actions">
-            ${b.days.slice(0,4).map(dNum => `<button type="button" class="btn btn-sm" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
+            ${b.days.slice(0,4).map(dNum => `<button type="button" class="tt-link-chip" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
             ${(b.cal || []).map(ev => `<a class="btn btn-sm" href="${gcalUrl(ev, b)}" target="_blank" rel="noopener">📅 行事曆（${esc(ev.label)}）</a>`).join('')}
-            ${(b.ttIds || []).map(tid => `<button type="button" class="btn btn-sm" onclick="jumpToTimetableId(${tid})">🕒 時刻表 #${tid}</button>`).join('')}
+            ${(b.ttIds || []).map(tid => `<button type="button" class="tt-link-chip" onclick="jumpToTimetableId(${tid})">🕒 時刻表 #${tid}</button>`).join('')}
             ${!st.isSkipped && b.tel ? `<a class="btn btn-sm" href="tel:${esc(b.tel)}">📞 電話</a>` : ''}
             ${!st.isSkipped && !st.isDone ? `<button type="button" class="btn btn-sm" data-skip-bk="${b.id}" title="確定不需預訂此項目，移出提醒清單">🚫 免預訂</button>` : ''}
           </div>
@@ -1235,13 +1235,16 @@ function scrollActiveFilter(sel, smooth = true){
 function renderTimetables(){
   const q = ($('#tq')?.value || '').trim().toLowerCase();
 
+  const dayBase = state.transitDay === 'all' ? TIMETABLES : TIMETABLES.filter(t => t.days.includes(+state.transitDay));
   const catCounts = {};
-  TIMETABLES.forEach(t => catCounts[t.cat] = (catCounts[t.cat]||0) + 1);
+  dayBase.forEach(t => catCounts[t.cat] = (catCounts[t.cat]||0) + 1);
+  if (state.transitCat !== 'all' && !(catCounts[state.transitCat] > 0)) state.transitCat = 'all';
+
   const catOpts = [
-    ['all', `全部 (${TIMETABLES.length})`],
-    ...Object.keys(TT_CAT_ICONS).map(c => [c, `${TT_CAT_ICONS[c]} ${c} (${catCounts[c]||0})`])
+    ['all', `全部 (${dayBase.length})`, dayBase.length],
+    ...Object.keys(TT_CAT_ICONS).map(c => [c, `${TT_CAT_ICONS[c]} ${c} (${catCounts[c]||0})`, catCounts[c]||0])
   ];
-  $('#transitCatFilters').innerHTML = catOpts.map(([k,l]) => `<button data-tc="${k}" aria-pressed="${state.transitCat===k}">${esc(l)}</button>`).join('');
+  $('#transitCatFilters').innerHTML = catOpts.map(([k,l,cnt]) => `<button data-tc="${k}" class="${cnt===0?'is-zero':''}" aria-pressed="${state.transitCat===k}">${esc(l)}</button>`).join('');
   $('#transitCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.transitCat = b.dataset.tc; renderTimetables(); });
 
   const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i+1), `${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`])];
@@ -1249,9 +1252,8 @@ function renderTimetables(){
   $('#transitDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.transitDay = b.dataset.td; renderTimetables(); });
   scrollActiveFilter('#transitDayFilters');
 
-  const filtered = TIMETABLES.filter(t => {
+  const filtered = dayBase.filter(t => {
     if (state.transitCat !== 'all' && t.cat !== state.transitCat) return false;
-    if (state.transitDay !== 'all' && !t.days.includes(+state.transitDay)) return false;
     if (q){
       const hay = `#${t.id} ${t.id} ${t.cat} ${t.title} ${t.dayLabel} ${t.note} ${t.url}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -1284,7 +1286,7 @@ function renderTimetables(){
         <a class="btn primary btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">🕒 時刻表／官網 ↗</a>
         <div class="tt-card-links">
           ${t.days.map(dNum => `<button type="button" class="tt-link-chip" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
-          ${bk ? `<button type="button" class="tt-link-chip" onclick="jumpToBooking(${bk.id})">🎟️ #${bk.id}</button>` : ''}
+          ${bk ? `<button type="button" class="tt-link-chip" onclick="jumpToBooking(${bk.id})">🎟️ 訂票 #${bk.id}</button>` : ''}
         </div>
       </div>
     </div>`;
@@ -1384,7 +1386,7 @@ function renderFood(){
         cards.push(`<div class="box food-card">
           <div class="food-card-top">
             <span class="pill area">Day ${i+1}・${fmtDate(d)}</span>
-            <button type="button" class="btn btn-sm" onclick="go('day');selectDay(${i})">查看當日行程 →</button>
+            <button type="button" class="tt-link-chip" onclick="go('day');selectDay(${i})">Day ${i+1} 行程 →</button>
           </div>
           <h3>${esc(m.slot)}</h3>
           ${renderMealTiersHTML({tiers: filteredTiers}, d.map)}
@@ -1544,7 +1546,6 @@ function renderChecks(){
   };
   $('#checks').querySelectorAll('input[type=checkbox]').forEach(inp => inp.onchange = () => {
     const s = store.get('chk', {}); s[inp.dataset.id] = inp.checked; store.set('chk', s);
-    cloudSync.recordState('chk', inp.dataset.id, inp.checked);
     if (state.onlyUnchecked) renderChecks();
     else { inp.closest('.check').classList.toggle('done', inp.checked); upd(); }
   });
@@ -1554,7 +1555,6 @@ function renderChecks(){
     const arr = store.get('custom_chk', []);
     arr.splice(idx, 1);
     store.set('custom_chk', arr);
-    cloudSync.recordKey('custom_chk', arr);
     renderChecks();
   });
   upd();
@@ -1567,7 +1567,6 @@ $('#addCustomChkBtn').onclick = () => {
   const arr = store.get('custom_chk', []);
   arr.push(v);
   store.set('custom_chk', arr);
-  cloudSync.recordKey('custom_chk', arr);
   inp.value = '';
   renderChecks();
 };
@@ -1576,10 +1575,8 @@ $('#filterUncheckedBtn').onclick = () => { state.onlyUnchecked = !state.onlyUnch
 $('#resetChk').onclick = () => {
   if (confirm('確定要清除所有攜帶物品的勾選紀錄嗎？')){
     const s = store.get('chk', {});
-    const changed = [];
-    Object.keys(s).forEach(k => { if (/^(p\d+|c-\d+)$/.test(k)) { delete s[k]; changed.push(k); } });
+    Object.keys(s).forEach(k => { if (/^(p\d+|c-\d+)$/.test(k)) delete s[k]; });
     store.set('chk', s);
-    changed.forEach(k => cloudSync.recordState('chk', k, false));
     renderChecks();
   }
 };
@@ -1764,10 +1761,13 @@ const cloudSync = (() => {
     });
   }
 
+  const isPackingStateKey = fk => fk === 'custom_chk' || /^chk:(p\d+|c-\d+)$/.test(fk);
+
   async function pushPending(){
     const { room } = getCfg();
     const p = getPending();
     const k = qsKey();
+    p.stateKeys = p.stateKeys.filter(fk => !isPackingStateKey(fk));
     if (p.stateKeys.length) {
       await ensureParentDoc();
       const meta = getMeta();
@@ -1824,15 +1824,15 @@ const cloudSync = (() => {
       const toPushBack = [];
       Object.values(doc.fields || {}).forEach(fv => {
         const item = fromFsVal(fv);
-        if (!item || !item.k) return;
+        if (!item || !item.k || isPackingStateKey(item.k)) return;
         const localT = localMeta[item.k] || 0;
         if (item.t > localT) {
           try {
             const val = JSON.parse(item.v);
             writeLocalStateVal(item.k, val);
             localMeta[item.k] = item.t;
-            if (item.k.startsWith('chk:') || item.k.startsWith('bk_') || item.k === 'custom_chk') {
-              changedViews.add('booking'); changedViews.add('packing'); changedViews.add('day');
+            if (item.k.startsWith('chk:') || item.k.startsWith('bk_')) {
+              changedViews.add('booking'); changedViews.add('day');
             } else {
               changedViews.add('expense');
             }
@@ -1936,7 +1936,7 @@ const cloudSync = (() => {
     const clean = String(room || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) return false;
     setConfig({ room: clean });
-    // Queue all current local data for initial merge
+    // Queue all current local booking & expense data for initial merge (exclude personal packing checklist)
     const p = getPending();
     const chk = store.get('chk', {});
     const skip = store.get('bk_skip', {});
@@ -1944,11 +1944,10 @@ const cloudSync = (() => {
     const sub = store.get('bk_sub', {});
     const meta = getMeta();
     const now = Date.now();
-    Object.keys(chk).forEach(k => { const fk = 'chk:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
+    Object.keys(chk).forEach(k => { const fk = 'chk:' + k; if (isPackingStateKey(fk)) return; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(skip).forEach(k => { const fk = 'bk_skip:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(notes).forEach(k => { const fk = 'bk_notes:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(sub).forEach(k => { const fk = 'bk_sub:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
-    if (store.get('custom_chk', []).length) { if (!meta.custom_chk) meta.custom_chk = now; if (!p.stateKeys.includes('custom_chk')) p.stateKeys.push('custom_chk'); }
     if (store.get('exp_members', null)) { if (!meta.exp_members) meta.exp_members = now; if (!p.stateKeys.includes('exp_members')) p.stateKeys.push('exp_members'); }
     if (Object.keys(store.get('exp_settled', {})).length) { if (!meta.exp_settled) meta.exp_settled = now; if (!p.stateKeys.includes('exp_settled')) p.stateKeys.push('exp_settled'); }
     EXP.rawList().forEach(e => { const id = String(e.id); if (!p.expIds.includes(id)) p.expIds.push(id); });
@@ -2298,7 +2297,14 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
    ========================================================= */
 const backTopBtn = $('#backTopBtn');
 if (backTopBtn){
-  const syncBackTop = () => backTopBtn.classList.toggle('show', window.scrollY > 400);
+  let btIdleTimer = null;
+  const syncBackTop = () => {
+    const show = window.scrollY > 400;
+    backTopBtn.classList.toggle('show', show);
+    backTopBtn.classList.remove('is-idle');
+    clearTimeout(btIdleTimer);
+    if (show) btIdleTimer = setTimeout(() => backTopBtn.classList.add('is-idle'), 2500);
+  };
   window.addEventListener('scroll', syncBackTop, {passive:true});
   backTopBtn.addEventListener('click', () => window.scrollTo({top:0, behavior:'smooth'}));
   syncBackTop();
@@ -2858,7 +2864,7 @@ function renderExp(){
     <div class="exp-hero">
       <div class="exp-hero-info">
         <div class="exp-hero-amt">${fJpy(total)} <span class="exp-hero-twd">≈ ${fTwd(total)}</span></div>
-        <div class="exp-hero-sub">共 ${list.length} 筆 · 均 ${avgTwd}/人${cloudSync.pillHtml() ? ` · ${cloudSync.pillHtml()}` : ''}</div>
+        <div class="exp-hero-sub"><span>共 ${list.length} 筆 · 均 ${avgTwd}/人</span>${cloudSync.pillHtml()}</div>
       </div>
       <div class="exp-hero-actions">
         <button type="button" class="exp-add-btn" id="expAddBtn">＋ 記一筆</button>
@@ -2947,7 +2953,7 @@ function renderExp(){
             </div>`;
           }).join('') : `<div class="exp-empty">
             <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點一下馬上開始自動分帳！'}</div>
-            ${!list.length ? `<button type="button" class="btn primary" id="expEmptyAddBtn" style="margin-top:.65rem">＋ 新增第一筆記帳</button>` : ''}
+            ${!list.length ? `<button type="button" class="btn cta" id="expEmptyAddBtn" style="margin-top:.65rem">＋ 新增第一筆記帳</button>` : ''}
           </div>`}
           ${sortedGroupKeys.length ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可編輯或刪除</div>` : ''}
         </div>
