@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanto-trip-2027-v55';
+const CACHE_NAME = 'kanto-trip-2027-v56';
 const CORE_ASSETS = [
   './',
   './index.html',

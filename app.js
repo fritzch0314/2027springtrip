@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v55',
+  version: 'v56',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -886,7 +886,6 @@ function renderDay(){
       const s = store.get('chk', {});
       s[inp.dataset.prepId] = inp.checked;
       store.set('chk', s);
-      cloudSync.recordState('chk', inp.dataset.prepId, inp.checked);
       const lbl = inp.closest('.check');
       if (lbl) lbl.classList.toggle('done', inp.checked);
       const cnt = d.prep.filter((_, j) => s[`d${d.idx}-${j}`]).length;
@@ -1772,13 +1771,13 @@ const cloudSync = (() => {
     });
   }
 
-  const isPackingStateKey = fk => fk === 'custom_chk' || /^chk:(p\d+|c-\d+)$/.test(fk);
+  const isLocalOnlyStateKey = fk => fk === 'custom_chk' || /^chk:(p\d+|c-\d+|d\d+-\d+)$/.test(fk);
 
   async function pushPending(){
     const { room } = getCfg();
     const p = getPending();
     const k = qsKey();
-    p.stateKeys = p.stateKeys.filter(fk => !isPackingStateKey(fk));
+    p.stateKeys = p.stateKeys.filter(fk => !isLocalOnlyStateKey(fk));
     if (p.stateKeys.length) {
       await ensureParentDoc();
       const meta = getMeta();
@@ -1835,7 +1834,7 @@ const cloudSync = (() => {
       const toPushBack = [];
       Object.values(doc.fields || {}).forEach(fv => {
         const item = fromFsVal(fv);
-        if (!item || !item.k || isPackingStateKey(item.k)) return;
+        if (!item || !item.k || isLocalOnlyStateKey(item.k)) return;
         const localT = localMeta[item.k] || 0;
         if (item.t > localT) {
           try {
@@ -1843,7 +1842,7 @@ const cloudSync = (() => {
             writeLocalStateVal(item.k, val);
             localMeta[item.k] = item.t;
             if (item.k.startsWith('chk:') || item.k.startsWith('bk_')) {
-              changedViews.add('booking'); changedViews.add('day');
+              changedViews.add('booking');
             } else {
               changedViews.add('expense');
             }
@@ -1947,7 +1946,7 @@ const cloudSync = (() => {
     const clean = String(room || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) return false;
     setConfig({ room: clean });
-    // Queue all current local booking & expense data for initial merge (exclude personal packing checklist)
+    // Queue all current local booking & expense data for initial merge (exclude personal packing & daily prep checklists)
     const p = getPending();
     const chk = store.get('chk', {});
     const skip = store.get('bk_skip', {});
@@ -1955,7 +1954,7 @@ const cloudSync = (() => {
     const sub = store.get('bk_sub', {});
     const meta = getMeta();
     const now = Date.now();
-    Object.keys(chk).forEach(k => { const fk = 'chk:' + k; if (isPackingStateKey(fk)) return; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
+    Object.keys(chk).forEach(k => { const fk = 'chk:' + k; if (isLocalOnlyStateKey(fk)) return; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(skip).forEach(k => { const fk = 'bk_skip:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(notes).forEach(k => { const fk = 'bk_notes:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(sub).forEach(k => { const fk = 'bk_sub:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
@@ -1984,7 +1983,7 @@ const cloudSync = (() => {
 function encodeSyncCode(){
   const rawChk = store.get('chk', {});
   const sharedChk = {};
-  Object.keys(rawChk).forEach(k => { if (!/^(p\d+|c-\d+)$/.test(k)) sharedChk[k] = rawChk[k]; });
+  Object.keys(rawChk).forEach(k => { if (/^b\d+$/.test(k)) sharedChk[k] = rawChk[k]; });
   const payload = {
     v: 2,
     chk: sharedChk,
@@ -2014,9 +2013,9 @@ function applySyncCode(raw){
     if (data.chk && typeof data.chk === 'object') {
       const curChk = store.get('chk', {});
       const nextChk = {};
-      // Preserve personal local packing items (p* and c-*)
-      Object.keys(curChk).forEach(k => { if (/^(p\d+|c-\d+)$/.test(k)) nextChk[k] = curChk[k]; });
-      Object.keys(data.chk).forEach(k => { if (!/^(p\d+|c-\d+)$/.test(k)) nextChk[k] = data.chk[k]; });
+      // Preserve personal local packing (p*, c-*) and daily prep (d*-*) items; only merge booking (b*) items
+      Object.keys(curChk).forEach(k => { if (!/^b\d+$/.test(k)) nextChk[k] = curChk[k]; });
+      Object.keys(data.chk).forEach(k => { if (/^b\d+$/.test(k)) nextChk[k] = data.chk[k]; });
       store.set('chk', nextChk);
     }
     if (data.bk_skip && typeof data.bk_skip === 'object') store.set('bk_skip', { ...store.get('bk_skip', {}), ...data.bk_skip });
@@ -2035,9 +2034,9 @@ function applySyncCode(raw){
       EXP.saveRaw([...merged.values()].sort((a, b) => Number(a.id) - Number(b.id)));
     }
     renderBanner();
-    markDirty('booking', 'expense', 'day');
+    markDirty('booking', 'expense');
     updateNavBadges();
-    return {ok:true, msg:'✅ 已成功合併家人訂票與記帳進度（保留個人攜帶清單）！'};
+    return {ok:true, msg:'✅ 已成功合併家人訂票與記帳進度！'};
   } catch (e) {
     return {ok:false, msg:'代碼解析失敗，請確認未遺漏任何字元'};
   }
