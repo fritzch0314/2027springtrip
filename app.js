@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v54',
+  version: 'v55',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -555,18 +555,16 @@ const GUIDE_MODALS = {
       ];
       return `
         <div class="vg-note" style="margin-top:0;margin-bottom:.6rem">💡 <b>日本車機導航秘訣：</b>在車機選「<b>電話番号検索</b>」直接輸入下方電話最準確！冬季清晨河口湖大橋與山區易結黑冰，請確認已加選雪胎（スタッドレスタイヤ）。</div>
-        <div style="overflow-x:auto">
-          <table class="quick-tt-table">
-            <thead><tr><th>日別</th><th>目的地</th><th>車機輸入電話</th><th>停車／導航備註</th></tr></thead>
-            <tbody>
-              ${spots.map(([dy, name, tel, note, q]) => `<tr>
-                <td style="white-space:nowrap;font-weight:800;font-size:.8rem">${esc(dy)}</td>
-                <td><b>${esc(name)}</b><br><a class="map-mini" style="margin-left:0;margin-top:.2rem" href="${mapUrl(q)}" target="_blank" rel="noopener">🗺️ Google 地圖</a></td>
-                <td style="white-space:nowrap"><a href="tel:${esc(tel)}" style="font-weight:900;font-size:.96rem;text-decoration:none">${esc(tel)}</a></td>
-                <td style="font-size:.82rem;color:var(--muted)">${esc(note)}</td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
+        <div class="navi-grid">
+          ${spots.map(([dy, name, tel, note, q]) => `<div class="navi-card">
+            <div class="navi-card-top">
+              <span class="pill area">${esc(dy)}</span>
+              <a class="navi-tel" href="tel:${esc(tel)}">📞 ${esc(tel)}</a>
+            </div>
+            <div class="navi-name">${esc(name)}</div>
+            <div class="navi-note">${esc(note)}</div>
+            <div><a class="map-mini" href="${mapUrl(q)}" target="_blank" rel="noopener">🗺️ Google 地圖</a></div>
+          </div>`).join('')}
         </div>`;
     }
   }
@@ -809,10 +807,14 @@ function renderDay(){
     if (dayNum === 8 && p.text.includes('東京晴空塔') && p.time.includes('16:30')) pills.push(`<button type="button" class="quick-pill" onclick="openGuideModal('solamachi')">🏢 Solamachi 晴空塔樓層圖</button>`);
     if (dayNum === 9 && p.text.includes('本52')) pills.push(`<button type="button" class="quick-pill" onclick="openGuideModal('kawagoeLoop')">🗺️ 川越無回頭路環線圖</button>`);
 
+    if (p.bkId) pills.push(`<button type="button" class="tt-link-chip" onclick="jumpToBooking(${p.bkId})">🎟️ 訂票 #${p.bkId}</button>`);
+    if (p.ttIds && p.ttIds.length) p.ttIds.slice(0, 2).forEach(tid => pills.push(`<button type="button" class="tt-link-chip" onclick="jumpToTimetableId(${tid})">🕒 時刻表 #${tid}</button>`));
+
+    const stateTag = i===nowIdx ? '<span class="nowtag">● 進行中</span>' : past ? '<span class="donetag">✓ 已過</span>' : isNext ? '<span class="nexttag">下一站</span>' : '';
     return `<li class="ev ${p.type} ${i===nowIdx?'now':''} ${past?'past':''} ${isNext?'next':''}">
       <span class="dot" aria-hidden="true">${p.icon}</span>
       <div class="card">
-        <div class="time">${esc(p.time.replace(/-/g, ' – '))} <span class="cat">${TYPES[p.type].label}</span>${past?'<span class="donetag">✓ 已過</span>':''}</div>
+        <div class="time">${esc(p.time.replace(/-/g, ' – '))} <span class="cat">${TYPES[p.type].label}</span>${stateTag}</div>
         <div class="txt">${renderText(p.text, d)}</div>
         ${tipsHtml(p)}
         ${pills.length ? `<div class="quick-actions">${pills.join('')}</div>` : ''}
@@ -1060,20 +1062,29 @@ function renderBookings(){
   $('#bookingStatusFilters').innerHTML = stOpts.map(([k,l]) => `<button data-bs="${k}" aria-pressed="${state.bookingStatus===k}">${esc(l)}</button>`).join('');
   $('#bookingStatusFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingStatus = b.dataset.bs; renderBookings(); });
 
-  const cats = ['all', '鐵道車票', '高速巴士', '交通／租車', '景點門票', '餐飲預約'];
-  $('#bookingCatFilters').innerHTML = cats.map(c => `<button data-bc="${c}" aria-pressed="${state.bookingCat===c}">${c==='all'?'全部類別':esc(c)}</button>`).join('');
-  $('#bookingCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingCat = b.dataset.bc; renderBookings(); });
-
-  const filtered = BOOKINGS.filter(b => {
+  const statusBase = BOOKINGS.filter(b => {
     if (state.bookingDay !== 'all' && !b.days.includes(+state.bookingDay)) return false;
     const st = getBookingStatus(b);
-    if (state.bookingStatus === 'skipped') { if (!st.isSkipped) return false; }
-    else {
-      if (st.isSkipped) return false;
-      if (state.bookingStatus === 'open' && (st.isDone || !st.isOpen)) return false;
-      if (state.bookingStatus === 'upcoming' && (st.isDone || st.isOpen)) return false;
-      if (state.bookingStatus === 'done' && !st.isDone) return false;
-    }
+    if (state.bookingStatus === 'skipped') return st.isSkipped;
+    if (st.isSkipped) return false;
+    if (state.bookingStatus === 'open' && (st.isDone || !st.isOpen)) return false;
+    if (state.bookingStatus === 'upcoming' && (st.isDone || st.isOpen)) return false;
+    if (state.bookingStatus === 'done' && !st.isDone) return false;
+    return true;
+  });
+  const bkCatCounts = {};
+  statusBase.forEach(b => bkCatCounts[b.cat] = (bkCatCounts[b.cat] || 0) + 1);
+  if (state.bookingCat !== 'all' && !(bkCatCounts[state.bookingCat] > 0)) state.bookingCat = 'all';
+
+  const cats = ['all', '鐵道車票', '高速巴士', '交通／租車', '景點門票', '餐飲預約'];
+  $('#bookingCatFilters').innerHTML = cats.map(c => {
+    const cnt = c === 'all' ? statusBase.length : (bkCatCounts[c] || 0);
+    const lbl = c === 'all' ? `全部類別 (${cnt})` : `${c} (${cnt})`;
+    return `<button data-bc="${c}" class="${cnt===0?'is-zero':''}" aria-pressed="${state.bookingCat===c}">${esc(lbl)}</button>`;
+  }).join('');
+  $('#bookingCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingCat = b.dataset.bc; renderBookings(); });
+
+  const filtered = statusBase.filter(b => {
     if (state.bookingCat !== 'all' && b.cat !== state.bookingCat) return false;
     if (q){
       const hay = `${b.id} ${b.title} ${b.dayLabel} ${b.openTwt} ${b.openJst} ${b.note} ${b.cat} ${(b.subItems||[]).join(' ')} ${notesMap[b.id]||''}`.toLowerCase();
@@ -1083,9 +1094,9 @@ function renderBookings(){
   });
 
   if (state.bookingDay !== 'all'){
-    $('#bookingDayBar').innerHTML = `<div class="box bk-day-bar">
-      <span>📅 目前僅顯示 <b>Day ${esc(state.bookingDay)}</b> 相關預訂（共 ${filtered.length} 項）</span>
-      <button type="button" class="btn primary btn-sm" id="clearBookingDayBtn">顯示全部 ${activeTotal} 項預訂</button>
+    $('#bookingDayBar').innerHTML = `<div class="bk-day-bar">
+      <span>📅 僅看「<b>Day ${esc(state.bookingDay)}</b>」相關預訂（共 ${filtered.length} 項）</span>
+      <button type="button" id="clearBookingDayBtn">✕ 顯示全部</button>
     </div>`;
     $('#clearBookingDayBtn').onclick = () => { state.bookingDay = 'all'; renderBookings(); };
   } else {
@@ -1971,13 +1982,18 @@ const cloudSync = (() => {
    家族進度離線同步（免帳號／LINE 群組貼上同步）
    ========================================================= */
 function encodeSyncCode(){
+  const rawChk = store.get('chk', {});
+  const sharedChk = {};
+  Object.keys(rawChk).forEach(k => { if (!/^(p\d+|c-\d+)$/.test(k)) sharedChk[k] = rawChk[k]; });
   const payload = {
-    v: 1,
-    chk: store.get('chk', {}),
+    v: 2,
+    chk: sharedChk,
     bk_skip: store.get('bk_skip', {}),
     bk_notes: store.get('bk_notes', {}),
     bk_sub: store.get('bk_sub', {}),
-    custom_chk: store.get('custom_chk', [])
+    exp_list: EXP.rawList(),
+    exp_members: store.get('exp_members', null),
+    exp_settled: EXP.settled()
   };
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
   let bin = '';
@@ -1995,15 +2011,33 @@ function applySyncCode(raw){
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const data = JSON.parse(new TextDecoder().decode(bytes));
     if (!data || typeof data !== 'object') throw new Error('invalid');
-    if (data.chk && typeof data.chk === 'object') store.set('chk', data.chk);
-    if (data.bk_skip && typeof data.bk_skip === 'object') store.set('bk_skip', data.bk_skip);
-    if (data.bk_notes && typeof data.bk_notes === 'object') store.set('bk_notes', data.bk_notes);
-    if (data.bk_sub && typeof data.bk_sub === 'object') store.set('bk_sub', data.bk_sub);
-    if (Array.isArray(data.custom_chk)) store.set('custom_chk', data.custom_chk);
+    if (data.chk && typeof data.chk === 'object') {
+      const curChk = store.get('chk', {});
+      const nextChk = {};
+      // Preserve personal local packing items (p* and c-*)
+      Object.keys(curChk).forEach(k => { if (/^(p\d+|c-\d+)$/.test(k)) nextChk[k] = curChk[k]; });
+      Object.keys(data.chk).forEach(k => { if (!/^(p\d+|c-\d+)$/.test(k)) nextChk[k] = data.chk[k]; });
+      store.set('chk', nextChk);
+    }
+    if (data.bk_skip && typeof data.bk_skip === 'object') store.set('bk_skip', { ...store.get('bk_skip', {}), ...data.bk_skip });
+    if (data.bk_notes && typeof data.bk_notes === 'object') store.set('bk_notes', { ...store.get('bk_notes', {}), ...data.bk_notes });
+    if (data.bk_sub && typeof data.bk_sub === 'object') store.set('bk_sub', { ...store.get('bk_sub', {}), ...data.bk_sub });
+    if (Array.isArray(data.exp_members) && data.exp_members.length) store.set('exp_members', data.exp_members);
+    if (data.exp_settled && typeof data.exp_settled === 'object') EXP.saveSettled({ ...EXP.settled(), ...data.exp_settled });
+    if (Array.isArray(data.exp_list)) {
+      const merged = new Map(EXP.rawList().map(e => [String(e.id), e]));
+      data.exp_list.forEach(re => {
+        if (!re || !re.id) return;
+        const id = String(re.id);
+        const le = merged.get(id);
+        if (!le || (Number(re.updatedAt) || 0) >= (Number(le.updatedAt) || 0)) merged.set(id, re);
+      });
+      EXP.saveRaw([...merged.values()].sort((a, b) => Number(a.id) - Number(b.id)));
+    }
     renderBanner();
-    markDirty('booking', 'packing', 'day');
+    markDirty('booking', 'expense', 'day');
     updateNavBadges();
-    return {ok:true, msg:'✅ 已成功匯入家人進度並同步全部頁面！'};
+    return {ok:true, msg:'✅ 已成功合併家人訂票與記帳進度（保留個人攜帶清單）！'};
   } catch (e) {
     return {ok:false, msg:'代碼解析失敗，請確認未遺漏任何字元'};
   }
