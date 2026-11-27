@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v56',
+  version: 'v57',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -929,7 +929,7 @@ function renderBanner(){
     const next = d.parsed.find(p => p.start !== null && p.start > now.min);
     html += `<div class="banner">
       <span class="big" aria-hidden="true">📍</span>
-      <div class="btxt"><b>Day ${ti+1}</b>｜${next ? `下一站 ${esc(next.time.split(/[-或／]/)[0].trim())} ${esc(next.text.replace(/[【】「」]/g,''))}` : '今日行程已完成，好好休息！'}</div>
+      <div class="btxt"><b>Day ${ti+1}</b>｜${next ? `下一站 ${esc(next.time.split(/[-或／]/)[0].trim())} ${esc(next.text.replace(/[【】「」]/g,' ').replace(/\s+/g,' ').trim())}` : '今日行程已完成，好好休息！'}</div>
     </div>`;
   }
   $('#banner').innerHTML = html;
@@ -1184,7 +1184,7 @@ function renderBookings(){
       m[chk.dataset.sub] = chk.checked;
       store.set('bk_sub', m);
       cloudSync.recordState('bk_sub', chk.dataset.sub, chk.checked);
-      renderBookings();
+      chk.nextElementSibling?.classList.toggle('sub-chk-done', chk.checked);
     };
   });
 }
@@ -2115,7 +2115,7 @@ function renderInfo(){
     </details></div>
 
   <div class="box"><h3>🔧 顯示設定 ＆ 離線狀態</h3>
-    <div class="exp-mob-tabs" id="themeSeg" role="group" aria-label="色彩主題" style="margin-bottom:.55rem">
+    <div class="seg-ctrl" id="themeSeg" role="group" aria-label="色彩主題" style="margin-bottom:.55rem">
       <button type="button" data-theme="light" aria-pressed="${!isDark}">☀️ 淺色模式</button>
       <button type="button" data-theme="dark" aria-pressed="${isDark}">🌙 深色模式</button>
     </div>
@@ -2842,30 +2842,7 @@ function renderExp(){
   if (expState.day !== 'all' && !dayCounts[Number(expState.day)]) expState.day = 'all';
   const activeDayKeys = Object.keys(dayCounts).map(Number).sort((a, b) => a - b);
 
-  // Filter list
-  const qLower = expState.q.trim().toLowerCase();
-  const advFilterCount = (expState.cat !== 'all' ? 1 : 0) + (expState.payer !== 'all' ? 1 : 0) + (expState.filterMethod !== 'all' ? 1 : 0) + (qLower ? 1 : 0);
   const showFilterBar = expState.filterOpen;
-  const filtered = list.filter(e => {
-    if (expState.day !== 'all' && String(e.day) !== String(expState.day)) return false;
-    if (expState.cat !== 'all' && expDetectCat(e) !== expState.cat) return false;
-    if (expState.payer !== 'all' && e.payer !== expState.payer) return false;
-    if (expState.filterMethod !== 'all' && normMethod(e.method) !== expState.filterMethod) return false;
-    if (expState.member !== 'all' && e.payer !== expState.member && !(e.split || []).includes(expState.member)) return false;
-    if (qLower && !`${e.desc} ${e.payer} ${expDetectCat(e)} ${normMethod(e.method)}`.toLowerCase().includes(qLower)) return false;
-    return true;
-  });
-  const isFiltered = expState.day !== 'all' || expState.member !== 'all' || advFilterCount > 0;
-  const filteredTotal = filtered.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
-
-  // Group filtered entries by day (0..10)
-  const groups = new Map();
-  filtered.slice().reverse().forEach(e => {
-    const k = Number(e.day ?? 1);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push(e);
-  });
-  const sortedGroupKeys = [...groups.keys()].sort((a, b) => a - b);
 
   // Category totals & SVG donut chart
   const catTotals = {};
@@ -2918,8 +2895,8 @@ function renderExp(){
           <div class="exp-card-hd" style="margin-bottom:.4rem">
             <h3 style="margin:0;font-size:.98rem">📒 花費明細</h3>
             <div style="display:flex;gap:.3rem;align-items:center">
-              ${isFiltered ? `<button type="button" class="exp-ghost-btn" id="expResetFilter">✕ 清除</button>` : ''}
-              <button type="button" class="exp-ghost-btn ${advFilterCount ? 'active' : ''}" id="expToggleFilter">🔍 篩選${advFilterCount ? ` (${advFilterCount})` : ''}</button>
+              <button type="button" class="exp-ghost-btn" id="expResetFilter" hidden>✕ 清除</button>
+              <button type="button" class="exp-ghost-btn" id="expToggleFilter">🔍 篩選</button>
             </div>
           </div>
 
@@ -2943,52 +2920,7 @@ function renderExp(){
             </select>
             <input id="expSearchInp" type="search" value="${esc(expState.q)}" placeholder="🔍 搜尋項目">
           </div>
-          ${expState.member !== 'all' ? `<div class="exp-member-banner"><span>👤 僅看「<b>${esc(expState.member)}</b>」相關明細（付或攤）</span><button type="button" id="expClearMember">✕ 顯示全部</button></div>` : ''}
-
-          ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜${fJpy(filteredTotal)}（${fTwd(filteredTotal)}）</div>` : ''}
-
-          ${sortedGroupKeys.length ? sortedGroupKeys.map(dk => {
-            const items = groups.get(dk);
-            const daySum = items.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
-            return `<div class="exp-day-group">
-              <div class="exp-day-hd">
-                <span>${esc(expDayLabel(dk))}</span>
-                <span><b>${fJpy(daySum)}</b> <small>${fTwd(daySum)}</small></span>
-              </div>
-              <ul class="exp-list-v2">
-                ${items.map(e => {
-                  const cat = expDetectCat(e);
-                  const catIcon = cat.split(' ')[0];
-                  const splitTxt = (e.split || []).length === m.length ? '全員' : (e.split || []).map(esc).join('、');
-                  const metaParts = [
-                    `<b>${esc(e.payer)}</b>付`,
-                    splitTxt,
-                    e.method ? esc(normMethod(e.method)) : '',
-                    e.origCur === 'TWD' ? `原NT$${Math.round(e.origAmt).toLocaleString()}` : ''
-                  ].filter(Boolean);
-                  const isOpen = expState.activeRowId === e.id;
-                  return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}">
-                    <div class="exp-li-body">
-                      <span class="exp-li-ic" style="background:${expCatColor(cat)[1]};border-color:${expCatColor(cat)[0]}33" title="${esc(cat)}">${esc(catIcon)}</span>
-                      <div class="exp-li-mid">
-                        <div class="exp-li-title">${esc(e.desc)}</div>
-                        <div class="exp-li-meta">${metaParts.join(' · ')}</div>
-                      </div>
-                      <div class="exp-li-amt"><b>${fJpy(e.jpy)}</b><small>${fTwd(e.jpy)}</small></div>
-                    </div>
-                    ${isOpen ? `<div class="exp-li-actions">
-                      <button type="button" data-edit="${e.id}">✏️ 編輯這筆</button>
-                      <button type="button" class="danger" data-del="${e.id}">🗑️ 刪除</button>
-                    </div>` : ''}
-                  </li>`;
-                }).join('')}
-              </ul>
-            </div>`;
-          }).join('') : `<div class="exp-empty">
-            <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點一下馬上開始自動分帳！'}</div>
-            ${!list.length ? `<button type="button" class="btn cta" id="expEmptyAddBtn" style="margin-top:.65rem">＋ 新增第一筆記帳</button>` : ''}
-          </div>`}
-          ${sortedGroupKeys.length ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可編輯或刪除</div>` : ''}
+          <div id="expLedgerDynamic"></div>
         </div>
       </div>
 
@@ -3110,7 +3042,6 @@ function renderExp(){
   // Open add modal buttons
   $('#expAddBtn').onclick = () => openExpModal(null);
   $('#expFab')?.addEventListener('click', () => openExpModal(null));
-  $('#expEmptyAddBtn')?.addEventListener('click', () => openExpModal(null));
   $('#expRefreshRate').onclick = () => fetchLiveRate(true);
   $('#expPage .sync-pill')?.addEventListener('click', () => cloudSync.syncNow(false));
 
@@ -3122,25 +3053,157 @@ function renderExp(){
     syncFabVis();
   });
 
+  const getAdvFilterCount = () =>
+    (expState.cat !== 'all' ? 1 : 0) +
+    (expState.payer !== 'all' ? 1 : 0) +
+    (expState.filterMethod !== 'all' ? 1 : 0) +
+    (expState.q.trim() ? 1 : 0);
+
+  const updateLedgerDynamic = () => {
+    const dyn = $('#expLedgerDynamic');
+    if (!dyn) return;
+    const qLower = expState.q.trim().toLowerCase();
+    const advFilterCount = getAdvFilterCount();
+    const filtered = list.filter(e => {
+      if (expState.day !== 'all' && String(e.day) !== String(expState.day)) return false;
+      if (expState.cat !== 'all' && expDetectCat(e) !== expState.cat) return false;
+      if (expState.payer !== 'all' && e.payer !== expState.payer) return false;
+      if (expState.filterMethod !== 'all' && normMethod(e.method) !== expState.filterMethod) return false;
+      if (expState.member !== 'all' && e.payer !== expState.member && !(e.split || []).includes(expState.member)) return false;
+      if (qLower && !`${e.desc} ${e.payer} ${expDetectCat(e)} ${normMethod(e.method)}`.toLowerCase().includes(qLower)) return false;
+      return true;
+    });
+    const isFiltered = expState.day !== 'all' || expState.member !== 'all' || advFilterCount > 0;
+    const filteredTotal = filtered.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
+
+    const resetBtn = $('#expResetFilter');
+    if (resetBtn) resetBtn.hidden = !isFiltered;
+    const toggleBtn = $('#expToggleFilter');
+    if (toggleBtn) {
+      toggleBtn.textContent = `🔍 篩選${advFilterCount ? ` (${advFilterCount})` : ''}`;
+      toggleBtn.classList.toggle('active', expState.filterOpen || advFilterCount > 0);
+    }
+
+    const groups = new Map();
+    filtered.slice().reverse().forEach(e => {
+      const k = Number(e.day ?? 1);
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    });
+    const sortedGroupKeys = [...groups.keys()].sort((a, b) => a - b);
+
+    dyn.innerHTML = `
+      ${expState.member !== 'all' ? `<div class="exp-member-banner"><span>👤 僅看「<b>${esc(expState.member)}</b>」相關明細（付或攤）</span><button type="button" id="expClearMember">✕ 顯示全部</button></div>` : ''}
+      ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜${fJpy(filteredTotal)}（${fTwd(filteredTotal)}）</div>` : ''}
+      ${sortedGroupKeys.length ? sortedGroupKeys.map(dk => {
+        const items = groups.get(dk);
+        const daySum = items.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
+        return `<div class="exp-day-group">
+          <div class="exp-day-hd">
+            <span>${esc(expDayLabel(dk))}</span>
+            <span><b>${fJpy(daySum)}</b> <small>${fTwd(daySum)}</small></span>
+          </div>
+          <ul class="exp-list-v2">
+            ${items.map(e => {
+              const cat = expDetectCat(e);
+              const catIcon = cat.split(' ')[0];
+              const splitTxt = (e.split || []).length === m.length ? '全員' : (e.split || []).map(esc).join('、');
+              const metaParts = [
+                `<b>${esc(e.payer)}</b>付`,
+                splitTxt,
+                e.method ? esc(normMethod(e.method)) : '',
+                e.origCur === 'TWD' ? `原NT$${Math.round(e.origAmt).toLocaleString()}` : ''
+              ].filter(Boolean);
+              const isOpen = expState.activeRowId === e.id;
+              return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}">
+                <div class="exp-li-body">
+                  <span class="exp-li-ic" style="background:${expCatColor(cat)[1]};border-color:${expCatColor(cat)[0]}33" title="${esc(cat)}">${esc(catIcon)}</span>
+                  <div class="exp-li-mid">
+                    <div class="exp-li-title">${esc(e.desc)}</div>
+                    <div class="exp-li-meta">${metaParts.join(' · ')}</div>
+                  </div>
+                  <div class="exp-li-amt"><b>${fJpy(e.jpy)}</b><small>${fTwd(e.jpy)}</small></div>
+                </div>
+                ${isOpen ? `<div class="exp-li-actions">
+                  <button type="button" data-edit="${e.id}">✏️ 編輯這筆</button>
+                  <button type="button" class="danger" data-del="${e.id}">🗑️ 刪除</button>
+                </div>` : ''}
+              </li>`;
+            }).join('')}
+          </ul>
+        </div>`;
+      }).join('') : `<div class="exp-empty">
+        <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點一下馬上開始自動分帳！'}</div>
+        ${!list.length ? `<button type="button" class="btn cta" id="expEmptyAddBtn" style="margin-top:.65rem">＋ 新增第一筆記帳</button>` : ''}
+      </div>`}
+      ${sortedGroupKeys.length ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可編輯或刪除</div>` : ''}
+    `;
+
+    dyn.querySelector('#expEmptyAddBtn')?.addEventListener('click', () => openExpModal(null));
+    dyn.querySelector('#expClearMember')?.addEventListener('click', () => {
+      expState.member = 'all';
+      el.querySelectorAll('.exp-bal-row.is-selected').forEach(r => r.classList.remove('is-selected'));
+      updateLedgerDynamic();
+    });
+    dyn.querySelectorAll('.exp-list-v2 li[data-row]').forEach(li => li.addEventListener('click', ev => {
+      if (ev.target.closest('button')) return;
+      const id = +li.dataset.row;
+      expState.activeRowId = expState.activeRowId === id ? null : id;
+      updateLedgerDynamic();
+    }));
+    dyn.querySelectorAll('[data-edit]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      openExpModal(+b.dataset.edit);
+    });
+    dyn.querySelectorAll('[data-del]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      const id = +b.dataset.del;
+      const raw = EXP.rawList();
+      const pos = raw.findIndex(x => x.id === id);
+      const item = pos >= 0 ? raw[pos] : null;
+      if (!confirm(`確定刪除「${item?.desc || '這筆'}」？`)) return;
+      if (expState.activeRowId === id) expState.activeRowId = null;
+      if (pos >= 0) {
+        raw[pos] = { ...item, deleted: true, updatedAt: Date.now() };
+        EXP.saveRaw(raw);
+        cloudSync.recordExpense(raw[pos]);
+      }
+      renderExp();
+      showToast('🗑️ 已刪除');
+    });
+  };
+  updateLedgerDynamic();
+
   // Filters
   $('#expToggleFilter').onclick = () => {
     expState.filterOpen = !expState.filterOpen;
     const fb = $('#expFilterBar');
     if (fb) fb.hidden = !expState.filterOpen;
-    $('#expToggleFilter')?.classList.toggle('active', expState.filterOpen || advFilterCount > 0);
+    $('#expToggleFilter')?.classList.toggle('active', expState.filterOpen || getAdvFilterCount() > 0);
   };
-  el.querySelectorAll('#expDayFilters button').forEach(b => b.onclick = () => { expState.day = b.dataset.d; renderExp(); });
-  $('#expCatFilter').onchange = e => { expState.cat = e.target.value; renderExp(); };
-  $('#expPayerFilter').onchange = e => { expState.payer = e.target.value; renderExp(); };
-  $('#expMethodFilter').onchange = e => { expState.filterMethod = e.target.value; renderExp(); };
-  $('#expClearMember')?.addEventListener('click', () => { expState.member = 'all'; renderExp(); });
-  $('#expSearchInp').oninput = e => {
-    expState.q = e.target.value;
-    const pos = e.target.selectionStart;
-    renderExp();
-    const inp = $('#expSearchInp');
-    if (inp){ inp.focus(); inp.setSelectionRange(pos, pos); }
-  };
+  el.querySelectorAll('#expDayFilters button').forEach(b => b.onclick = () => {
+    expState.day = b.dataset.d;
+    el.querySelectorAll('#expDayFilters button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    updateLedgerDynamic();
+  });
+  $('#expCatFilter').onchange = e => { expState.cat = e.target.value; updateLedgerDynamic(); };
+  $('#expPayerFilter').onchange = e => { expState.payer = e.target.value; updateLedgerDynamic(); };
+  $('#expMethodFilter').onchange = e => { expState.filterMethod = e.target.value; updateLedgerDynamic(); };
+  const expSearchInp = $('#expSearchInp');
+  if (expSearchInp) {
+    let imeComposing = false;
+    expSearchInp.addEventListener('compositionstart', () => { imeComposing = true; });
+    expSearchInp.addEventListener('compositionend', e => {
+      imeComposing = false;
+      expState.q = e.target.value;
+      updateLedgerDynamic();
+    });
+    expSearchInp.addEventListener('input', e => {
+      if (imeComposing || e.isComposing) return;
+      expState.q = e.target.value;
+      updateLedgerDynamic();
+    });
+  }
   $('#expResetFilter')?.addEventListener('click', () => {
     expState.day = 'all'; expState.cat = 'all'; expState.payer = 'all'; expState.filterMethod = 'all'; expState.member = 'all'; expState.q = ''; expState.filterOpen = false;
     renderExp();
@@ -3161,36 +3224,6 @@ function renderExp(){
         setTimeout(() => banner.classList.remove('pulse'), 1800);
       }
     }
-  });
-
-  // Tap ledger row to expand/collapse actions
-  el.querySelectorAll('.exp-list-v2 li[data-row]').forEach(li => li.addEventListener('click', ev => {
-    if (ev.target.closest('button')) return;
-    const id = +li.dataset.row;
-    expState.activeRowId = expState.activeRowId === id ? null : id;
-    renderExp();
-  }));
-
-  // Edit / Delete inside expanded row -> opens modal right in place!
-  el.querySelectorAll('[data-edit]').forEach(b => b.onclick = ev => {
-    ev.stopPropagation();
-    openExpModal(+b.dataset.edit);
-  });
-  el.querySelectorAll('[data-del]').forEach(b => b.onclick = ev => {
-    ev.stopPropagation();
-    const id = +b.dataset.del;
-    const raw = EXP.rawList();
-    const pos = raw.findIndex(x => x.id === id);
-    const item = pos >= 0 ? raw[pos] : null;
-    if (!confirm(`確定刪除「${item?.desc || '這筆'}」？`)) return;
-    if (expState.activeRowId === id) expState.activeRowId = null;
-    if (pos >= 0) {
-      raw[pos] = { ...item, deleted: true, updatedAt: Date.now() };
-      EXP.saveRaw(raw);
-      cloudSync.recordExpense(raw[pos]);
-    }
-    renderExp();
-    showToast('🗑️ 已刪除');
   });
 
   // Settled checkboxes (re-render to update unsettled count & all-settled badge)
