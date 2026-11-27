@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v58',
+  version: 'v59',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -175,13 +175,196 @@ const store = (() => {
   };
 })();
 
+const modalRegistry = new Map();
+const modalStack = [];
+const FOCUSABLE_SEL = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+function getFocusable(root){
+  return [...root.querySelectorAll(FOCUSABLE_SEL)].filter(el => {
+    if (el.closest('[hidden]')) return false;
+    const cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && el.offsetParent !== null;
+  });
+}
+
+function openModal(modalSel, opts = {}){
+  const m = typeof modalSel === 'string' ? $(modalSel) : modalSel;
+  if (!m) return;
+  const existingIdx = modalStack.findIndex(x => x.el === m);
+  if (existingIdx >= 0) modalStack.splice(existingIdx, 1);
+  const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const reg = modalRegistry.get(m) || {};
+  m.classList.add('open');
+  modalStack.push({ el: m, prevFocus, onClose: opts.onClose || reg.onClose || null });
+  document.body.classList.add('modal-open');
+
+  requestAnimationFrame(() => {
+    const canAutoFocus = opts.autoFocusSel && (!opts.desktopOnlyFocus || window.innerWidth >= 700);
+    const target = canAutoFocus ? $(opts.autoFocusSel) : null;
+    if (target) {
+      target.focus();
+      if (opts.selectText && typeof target.select === 'function') target.select();
+    } else {
+      const card = m.querySelector('.modal-card') || m;
+      const list = getFocusable(card);
+      if (list.length) list[0].focus();
+      else { card.setAttribute('tabindex', '-1'); card.focus(); }
+    }
+  });
+}
+
+function closeModal(modalSel){
+  const m = typeof modalSel === 'string' ? $(modalSel) : modalSel;
+  if (!m) return;
+  const idx = modalStack.findIndex(x => x.el === m);
+  const entry = idx >= 0 ? modalStack.splice(idx, 1)[0] : null;
+  const reg = modalRegistry.get(m) || {};
+  m.classList.remove('open');
+  if (modalStack.length === 0) document.body.classList.remove('modal-open');
+  const cb = entry?.onClose || reg.onClose;
+  if (cb) cb();
+  const prev = entry?.prevFocus;
+  if (prev && prev.isConnected) {
+    try { prev.focus(); } catch(e) {}
+  }
+}
+
 function bindModal(modalSel, closeSel, onClose){
   const m = $(modalSel);
   if (!m) return;
-  const close = () => { if (onClose) onClose(); m.classList.remove('open'); };
-  if (closeSel) $(closeSel)?.addEventListener('click', close);
-  m.addEventListener('click', e => { if (e.target === m) close(); });
+  modalRegistry.set(m, { onClose: onClose || null });
+  if (closeSel) $(closeSel)?.addEventListener('click', () => closeModal(m));
+  m.addEventListener('click', e => { if (e.target === m) closeModal(m); });
 }
+
+document.addEventListener('keydown', e => {
+  if (!modalStack.length) return;
+  const top = modalStack[modalStack.length - 1];
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeModal(top.el);
+    return;
+  }
+  if (e.key === 'Tab') {
+    const card = top.el.querySelector('.modal-card') || top.el;
+    const list = getFocusable(card);
+    if (!list.length) { e.preventDefault(); return; }
+    const first = list[0], last = list[list.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !card.contains(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !card.contains(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+let activeDialogResolve = null;
+function finishDialog(val){
+  const res = activeDialogResolve;
+  activeDialogResolve = null;
+  if (res) res(val);
+}
+bindModal('#dialogModal', '#closeDialogBtn', () => finishDialog(null));
+
+function openConfirmDialog({ title = '確認操作', message = '', confirmText = '確認', cancelText = '取消', danger = false }){
+  return new Promise(resolve => {
+    finishDialog(false);
+    activeDialogResolve = val => resolve(!!val);
+    $('#dialogTitle').textContent = title;
+    $('#dialogBody').innerHTML = `
+      <p class="dialog-msg">${esc(message)}</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" id="dlgCancelBtn">${esc(cancelText)}</button>
+        <button type="button" class="btn ${danger ? 'danger' : 'primary'}" id="dlgConfirmBtn">${esc(confirmText)}</button>
+      </div>`;
+    $('#dlgCancelBtn').onclick = () => { finishDialog(false); closeModal('#dialogModal'); };
+    $('#dlgConfirmBtn').onclick = () => { finishDialog(true); closeModal('#dialogModal'); };
+    openModal('#dialogModal', { autoFocusSel: danger ? '#dlgCancelBtn' : '#dlgConfirmBtn' });
+  });
+}
+
+function openChoiceDialog({ title = '請選擇', message = '', choices = [] }){
+  return new Promise(resolve => {
+    finishDialog(null);
+    activeDialogResolve = resolve;
+    $('#dialogTitle').textContent = title;
+    $('#dialogBody').innerHTML = `
+      <p class="dialog-msg">${esc(message)}</p>
+      <div class="dialog-actions stack">
+        ${choices.map((c, idx) => `<button type="button" class="btn ${c.primary ? 'primary' : c.danger ? 'danger' : ''}" data-choice="${idx}">${esc(c.label)}</button>`).join('')}
+        <button type="button" class="btn" id="dlgCancelBtn">取消</button>
+      </div>`;
+    $('#dialogBody').querySelectorAll('[data-choice]').forEach(b => {
+      b.onclick = () => {
+        const chosen = choices[+b.dataset.choice]?.value ?? null;
+        finishDialog(chosen);
+        closeModal('#dialogModal');
+      };
+    });
+    $('#dlgCancelBtn').onclick = () => { finishDialog(null); closeModal('#dialogModal'); };
+    openModal('#dialogModal');
+  });
+}
+
+function openMembersDialog(currentMembers){
+  return new Promise(resolve => {
+    finishDialog(null);
+    activeDialogResolve = resolve;
+    let list = currentMembers.slice();
+    $('#dialogTitle').innerHTML = `${uiIcon('users')}<span>管理記帳成員</span>`;
+    const renderBody = () => {
+      $('#dialogBody').innerHTML = `
+        <p class="dialog-msg" style="margin-bottom:.55rem">新增或移除分帳成員，儲存後立即同步至所有分帳選項。</p>
+        <div class="member-tags" id="dlgMemberTags">
+          ${list.map((name, idx) => `<span class="member-tag"><span>${esc(name)}</span><button type="button" data-rm="${idx}" aria-label="移除 ${esc(name)}">${uiIcon('close')}</button></span>`).join('') || '<span style="color:var(--muted);font-size:.86rem">尚未加入成員</span>'}
+        </div>
+        <div class="member-add-row">
+          <label class="sr-only" for="dlgNewMemberInp">新增成員名稱</label>
+          <input id="dlgNewMemberInp" type="text" placeholder="輸入新成員名稱（例：小明）" autocomplete="off">
+          <button type="button" class="btn primary btn-sm" id="dlgAddMemberBtn">${uiIcon('plus')}<span>新增</span></button>
+        </div>
+        <div class="member-foot-row">
+          <button type="button" class="btn btn-sm" id="dlgResetMembersBtn">${uiIcon('undo')}<span>重設預設 6 人</span></button>
+          <div style="display:flex;gap:.4rem">
+            <button type="button" class="btn btn-sm" id="dlgCancelBtn">取消</button>
+            <button type="button" class="btn primary btn-sm" id="dlgSaveMembersBtn">${uiIcon('check')}<span>儲存名單</span></button>
+          </div>
+        </div>`;
+      const addOne = () => {
+        const inp = $('#dlgNewMemberInp');
+        const v = (inp?.value || '').trim();
+        if (!v) return;
+        const parts = v.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        parts.forEach(p => { if (!list.includes(p)) list.push(p); });
+        renderBody();
+        if (window.innerWidth >= 700) $('#dlgNewMemberInp')?.focus();
+      };
+      $('#dlgAddMemberBtn').onclick = addOne;
+      $('#dlgNewMemberInp').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOne(); } };
+      $('#dlgMemberTags').querySelectorAll('[data-rm]').forEach(b => {
+        b.onclick = () => {
+          if (list.length <= 1) { showToast('至少需保留 1 位成員'); return; }
+          list.splice(+b.dataset.rm, 1);
+          renderBody();
+        };
+      });
+      $('#dlgResetMembersBtn').onclick = () => { list = APP_CONFIG.defaultMembers.slice(); renderBody(); };
+      $('#dlgCancelBtn').onclick = () => { finishDialog(null); closeModal('#dialogModal'); };
+      $('#dlgSaveMembersBtn').onclick = () => {
+        const pending = ($('#dlgNewMemberInp')?.value || '').trim();
+        if (pending) pending.split(/[,，]/).map(s => s.trim()).filter(Boolean).forEach(p => { if (!list.includes(p)) list.push(p); });
+        if (!list.length) { showToast('至少需保留 1 位成員'); return; }
+        finishDialog(list);
+        closeModal('#dialogModal');
+      };
+    };
+    renderBody();
+    openModal('#dialogModal', { autoFocusSel: '#dlgNewMemberInp', desktopOnlyFocus: true });
+  });
+}
+
 const TYPES = {
   flight:{label:'航班', ic:'✈️'}, transit:{label:'交通', ic:'🚆'}, sight:{label:'景點', ic:'📍'},
   food:{label:'餐食', ic:'🍽️'}, hotel:{label:'住宿/行李', ic:'🏨'}, event:{label:'活動/提醒', ic:'✨'}
@@ -228,7 +411,7 @@ function openPlaceModal(name, fallbackArea){
   $('#plRo').style.display = info.ro ? 'block' : 'none';
   $('#plMapBtn').href = mapUrl(info.q);
   $('#plSpeakBtn').style.display = name.includes('桃園機場') ? 'none' : 'inline-flex';
-  $('#placeModal').classList.add('open');
+  openModal('#placeModal');
 }
 $('#plSpeakBtn').addEventListener('click', () => speakJapanese(plCurrentJa));
 bindModal('#placeModal', '#closePlaceBtn', () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); });
@@ -399,9 +582,9 @@ function buildNav(){
   const cnt = getOpenUnbookedCount();
   const badgeHtml = `<span class="nav-badge" title="${cnt} 項已開放待預訂"${cnt <= 0 ? ' hidden' : ''}>${cnt}</span>`;
   document.querySelector('nav.bottom').innerHTML = VIEWS.map(([id,ic,lb,shortLb]) =>
-    `<button data-view="${id}"><span class="ic" aria-hidden="true">${NAV_ICONS[id] || ic}</span><span>${shortLb}</span>${id==='booking'?badgeHtml:''}</button>`).join('');
+    `<button type="button" data-view="${id}"><span class="ic" aria-hidden="true">${NAV_ICONS[id] || ic}</span><span>${shortLb}</span>${id==='booking'?badgeHtml:''}</button>`).join('');
   document.querySelector('nav.tabs').innerHTML = VIEWS.map(([id,ic,lb]) =>
-    `<button data-view="${id}"><span class="tab-ic" aria-hidden="true">${NAV_ICONS[id] || ic}</span><span>${lb}</span>${id==='booking'?badgeHtml:''}</button>`).join('');
+    `<button type="button" data-view="${id}"><span class="tab-ic" aria-hidden="true">${NAV_ICONS[id] || ic}</span><span>${lb}</span>${id==='booking'?badgeHtml:''}</button>`).join('');
   document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.view === 'booking' && state.bookingDay !== 'all') {
       state.bookingDay = 'all';
@@ -459,9 +642,8 @@ function openCalcModal(){
   const r = store.get('rate', 0.215);
   $('#mRateInp').value = r;
   $('#mTwdInp').value = Math.round((+$('#mJpyInp').value || 0) * r);
-  $('#calcModal').classList.add('open');
+  openModal('#calcModal', { autoFocusSel: '#mJpyInp', desktopOnlyFocus: true, selectText: true });
   showRateNote(); autoLiveRate();
-  setTimeout(() => { $('#mJpyInp').focus(); $('#mJpyInp').select(); }, 50);
 }
 $('#calcBtn').addEventListener('click', openCalcModal);
 bindModal('#calcModal', '#closeCalcBtn');
@@ -523,7 +705,7 @@ function openTaxiModal(key){
   $('#taxiAddr').textContent = t.addr;
   $('#taxiTel').textContent = '📞 TEL: ' + t.tel;
   $('#taxiTel').href = 'tel:' + t.tel;
-  $('#taxiModal').classList.add('open');
+  openModal('#taxiModal');
 }
 bindModal('#taxiModal', '#closeTaxiBtn');
 
@@ -640,7 +822,7 @@ function openGuideModal(key){
   if (!g) return;
   $('#guideTitle').textContent = g.title;
   $('#guideBody').innerHTML = g.html();
-  $('#guideModal').classList.add('open');
+  openModal('#guideModal');
 }
 bindModal('#guideModal', '#closeGuideBtn');
 
@@ -685,28 +867,16 @@ function openPhraseHub(scene = 'all'){
   hubState.q = '';
   if ($('#hubSearch')) $('#hubSearch').value = '';
   renderPhraseHub();
-  $('#phraseHubModal').classList.add('open');
+  openModal('#phraseHubModal');
 }
 $('#phraseHubBtn').addEventListener('click', () => openPhraseHub('all'));
 bindModal('#phraseHubModal', '#closeHubBtn');
 $('#hubSearch').addEventListener('input', e => { hubState.q = e.target.value; renderPhraseHub(); });
 
 function openSearchModal(){
-  $('#searchModal').classList.add('open');
-  setTimeout(() => { $('#q')?.focus(); $('#q')?.select(); }, 40);
+  openModal('#searchModal', { autoFocusSel: '#q', desktopOnlyFocus: true, selectText: true });
 }
 bindModal('#searchModal', '#closeSearchBtn');
-
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  if ($('#phraseModal')?.classList.contains('open')) {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    $('#phraseModal').classList.remove('open');
-    return;
-  }
-  closeExpModal();
-  ['#placeModal','#phraseHubModal','#searchModal','#taxiModal','#calcModal','#guideModal','#pwaModal'].forEach(s => $(s)?.classList.remove('open'));
-});
 
 /* =========================================================
    全域狀態
@@ -725,7 +895,7 @@ const state = {
 function buildPicker(){
   const ti = todayIdx();
   $('#daypicker').innerHTML = DAYS.map((d,i) => `
-    <button class="daychip" role="tab" data-i="${i}" aria-selected="${i===state.day}" aria-label="Day ${i+1} ${fmtDate(d)} ${d.title}">
+    <button type="button" class="daychip" role="tab" aria-controls="timeline" data-i="${i}" aria-selected="${i===state.day}" aria-label="Day ${i+1} ${fmtDate(d)} ${d.title}">
       ${i===ti ? '<span class="todaydot">今天</span>' : ''}
       <span class="dn">Day ${i+1}</span>
       <span class="dd">${fmtDate(d)}</span>
@@ -1233,7 +1403,7 @@ function renderBookings(){
           <div class="bk-open-jst">🕘 日本時間：${esc(b.openJst)}</div>
           <div class="tip">💡 ${esc(b.note)}</div>
           ${subHtml}
-          <input type="text" class="bk-note-inp" data-note-id="${b.id}" value="${esc(notesMap[b.id]||'')}" placeholder="填寫預約編號、訂位時間或備忘錄（自動儲存）…">
+          <input type="text" class="bk-note-inp" data-note-id="${b.id}" value="${esc(notesMap[b.id]||'')}" placeholder="填寫預約編號、訂位時間或備忘錄（自動儲存）…" aria-label="${esc(b.title)} 預約備忘錄" autocomplete="off">
           <div class="bk-actions">
             ${b.days.slice(0,4).map(dNum => `<button type="button" class="chip-btn" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
             ${(b.cal || []).map(ev => `<a class="btn btn-sm" href="${gcalUrl(ev, b)}" target="_blank" rel="noopener">${uiIcon('calendar')}<span>行事曆（${esc(ev.label)}）↗</span></a>`).join('')}
@@ -1424,7 +1594,7 @@ function openPhraseModal(p){
   $('#mZh').textContent = item.zh;
   $('#mJa').textContent = item.ja;
   $('#mRo').textContent = item.ro || '';
-  $('#phraseModal').classList.add('open');
+  openModal('#phraseModal');
 }
 
 function speakJapanese(text){
@@ -1693,12 +1863,19 @@ $('#addCustomChkBtn').onclick = () => {
 };
 $('#customChkInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#addCustomChkBtn').click(); });
 $('#filterUncheckedBtn').onclick = () => { state.onlyUnchecked = !state.onlyUnchecked; renderChecks(); };
-$('#resetChk').onclick = () => {
-  if (confirm('確定要清除所有攜帶物品的勾選紀錄嗎？')){
+$('#resetChk').onclick = async () => {
+  const ok = await openConfirmDialog({
+    title: '重設攜帶物品',
+    message: '確定要清除所有攜帶物品的勾選紀錄嗎？',
+    confirmText: '確認清除',
+    danger: true
+  });
+  if (ok){
     const s = store.get('chk', {});
     Object.keys(s).forEach(k => { if (/^(p\d+|c-\d+)$/.test(k)) delete s[k]; });
     store.set('chk', s);
     renderChecks();
+    showToast('已重設攜帶物品勾選紀錄');
   }
 };
 
@@ -2115,7 +2292,7 @@ function encodeSyncCode(){
 function applySyncCode(raw){
   const s = (raw || '').trim();
   const m = s.match(/KANTO2027:([A-Za-z0-9+/=]+)/);
-  if (!m) return {ok:false, msg:'代碼格式不正確，請確認有完整貼上「KANTO2027:...」代碼'};
+  if (!m) return {ok:false, msg:'代碼格式不正確，請確認有完整貼上「KANTO2027:…」代碼'};
   try {
     const bin = atob(m[1]);
     const bytes = new Uint8Array(bin.length);
@@ -2200,7 +2377,7 @@ function renderInfo(){
       </div>
     ` : `
       <div class="cloud-row">
-        <input id="cloudRoomInp" class="cloud-inp" type="text" value="${esc(fb.room)}" placeholder="輸入家族房間碼（例：kanto2027）" autocomplete="off">
+        <input id="cloudRoomInp" class="cloud-inp" type="text" value="${esc(fb.room)}" placeholder="輸入家族房間碼（例：kanto2027）" aria-label="家族同步房間碼" autocomplete="off">
         <button type="button" class="btn primary btn-sm" id="joinRoomBtn">${uiIcon('cloud')}<span>加入／建立</span></button>
       </div>
     `}
@@ -2208,8 +2385,8 @@ function renderInfo(){
       <summary style="font-size:.84rem;font-weight:700;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:.35rem">${uiIcon('settings')}<span>Firebase 設定 ＆ 無網路離線代碼備援</span></span></summary>
       <div style="margin-top:.5rem;display:grid;gap:.45rem">
         <div class="cloud-row">
-          <input id="fbProjInp" class="cloud-inp" type="text" value="${esc(fb.projectId)}" placeholder="Firebase Project ID（必填）" autocomplete="off">
-          <input id="fbKeyInp" class="cloud-inp" type="text" value="${esc(fb.apiKey)}" placeholder="Web API Key（選填）" autocomplete="off">
+          <input id="fbProjInp" class="cloud-inp" type="text" value="${esc(fb.projectId)}" placeholder="Firebase Project ID（必填）" aria-label="Firebase Project ID" autocomplete="off">
+          <input id="fbKeyInp" class="cloud-inp" type="text" value="${esc(fb.apiKey)}" placeholder="Web API Key（選填）" aria-label="Firebase Web API Key" autocomplete="off">
           <button type="button" class="btn btn-sm" id="saveFbCfgBtn">${uiIcon('check')}<span>儲存</span></button>
         </div>
         <div class="info-btn-row" style="padding-top:.35rem;border-top:1px dashed var(--line)">
@@ -2217,7 +2394,7 @@ function renderInfo(){
           <button type="button" class="btn btn-sm" id="toggleImportSyncBtn">${uiIcon('upload')}<span>匯入離線代碼</span></button>
         </div>
         <div id="syncImportWrap" class="sync-wrap" hidden>
-          <textarea id="syncCodeInp" rows="3" placeholder="貼上家人分享的 KANTO2027:... 代碼"></textarea>
+          <textarea id="syncCodeInp" rows="3" placeholder="貼上家人分享的 KANTO2027:… 代碼" aria-label="離線同步代碼" autocomplete="off"></textarea>
           <div class="info-btn-row" style="margin-top:.45rem">
             <button type="button" class="btn primary btn-sm" id="applySyncBtn">${uiIcon('check')}<span>確認套用</span></button>
             <button type="button" class="btn btn-sm" id="cancelSyncBtn">取消</button>
@@ -2260,11 +2437,18 @@ function renderInfo(){
     const url = `${location.href.split('#')[0]}#sync=${encodeURIComponent(c.room)}`;
     navigator.clipboard?.writeText(url).then(() => showToast('已複製家族同步連結，請貼給家人點擊'), () => showToast('複製失敗'));
   });
-  $('#leaveRoomBtn')?.addEventListener('click', () => {
-    if (confirm('確定退出雲端同步房間？（本機資料仍會保留）')) {
+  $('#leaveRoomBtn')?.addEventListener('click', async () => {
+    const ok = await openConfirmDialog({
+      title: '退出雲端同步房間',
+      message: '確定退出雲端同步房間？（本機資料仍會保留）',
+      confirmText: '退出房間',
+      danger: true
+    });
+    if (ok) {
       cloudSync.leaveRoom();
       renderInfo();
       markDirty('booking', 'expense');
+      showToast('已退出雲端同步房間');
     }
   });
   $('#themeSeg')?.querySelectorAll('button').forEach(b => {
@@ -2322,7 +2506,7 @@ function renderInfo(){
       try { await navigator.share(shareData); } catch(e){}
     } else if (navigator.clipboard) {
       await navigator.clipboard.writeText(shareData.url);
-      alert('已複製網址，可直接貼到 LINE 群組分享給家人！');
+      showToast('📋 已複製網址，可直接貼到 LINE 群組分享給家人！');
     }
   };
   $('#refreshCacheBtn').onclick = async () => {
@@ -2377,20 +2561,19 @@ window.addEventListener('offline', updateNetUI);
 function openPwaModal(){
   $('#nativeInstallWrap').hidden = !pwaState.deferredPrompt;
   $('#pwaSwStatus').textContent = pwaState.swText;
-  $('#pwaModal').classList.add('open');
+  openModal('#pwaModal');
 }
+bindModal('#pwaModal', '#closePwaModalBtn');
 $('#triggerNativeInstallBtn').onclick = () => {
   if (!pwaState.deferredPrompt) return;
   pwaState.deferredPrompt.prompt();
   pwaState.deferredPrompt.userChoice.then(() => {
     pwaState.deferredPrompt = null;
     $('#nativeInstallWrap').hidden = true;
-    $('#pwaModal').classList.remove('open');
+    closeModal('#pwaModal');
   });
 };
-$('#closePwaModalBtn').onclick = () => $('#pwaModal').classList.remove('open');
-$('#pwaOkBtn')?.addEventListener('click', () => $('#pwaModal').classList.remove('open'));
-$('#pwaModal').onclick = e => { if (e.target === $('#pwaModal')) $('#pwaModal').classList.remove('open'); };
+$('#pwaOkBtn')?.addEventListener('click', () => closeModal('#pwaModal'));
 
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
@@ -2400,7 +2583,7 @@ window.addEventListener('beforeinstallprompt', e => {
 
 window.addEventListener('appinstalled', () => {
   pwaState.deferredPrompt = null;
-  $('#pwaModal').classList.remove('open');
+  closeModal('#pwaModal');
 });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -2738,22 +2921,23 @@ if (window.visualViewport){
   window.visualViewport.addEventListener('resize', syncSheetViewport);
   window.visualViewport.addEventListener('scroll', syncSheetViewport);
 }
-function closeExpModal(){
+function resetExpModalState(){
   const m = $('#expFormModal');
   if (m){
-    m.classList.remove('open');
     m.style.height = ''; m.style.top = ''; m.style.bottom = '';
     const card = m.querySelector('.exp-modal-card');
     if (card) card.style.maxHeight = '';
   }
   expState.editId = null;
 }
-$('#closeExpModalBtn')?.addEventListener('click', closeExpModal);
+function closeExpModal(){
+  closeModal('#expFormModal');
+}
+bindModal('#expFormModal', '#closeExpModalBtn', resetExpModalState);
 $('#expModalSaveBtn')?.addEventListener('click', () => {
   const f = $('#expForm');
   if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', {cancelable:true}));
 });
-$('#expFormModal')?.addEventListener('click', e => { if (e.target === $('#expFormModal')) closeExpModal(); });
 
 function openExpModal(editId = null){
   const body = $('#expFormBody'); if (!body) return;
@@ -2926,12 +3110,9 @@ function openExpModal(editId = null){
     renderExp();
   });
 
-  $('#expFormModal').classList.add('open');
+  openModal('#expFormModal', { autoFocusSel: formAmt ? '#expDesc' : '#expJpy', desktopOnlyFocus: true });
   syncSheetViewport();
   $('#expChips button[aria-pressed="true"]')?.scrollIntoView({inline:'nearest', block:'nearest'});
-  if (window.innerWidth >= 700){
-    setTimeout(() => (formAmt ? $('#expDesc') : $('#expJpy'))?.focus(), 60);
-  }
 }
 
 function renderExp(){
@@ -2995,13 +3176,13 @@ function renderExp(){
     </div>
 
     <!-- 手機版分頁切換（桌機隱藏） -->
-    <div class="exp-mob-tabs" role="tablist">
-      <button type="button" role="tab" data-exptab="ledger" aria-selected="${expState.tab === 'ledger'}">📒 花費明細 (${list.length})</button>
-      <button type="button" role="tab" data-exptab="settle" aria-selected="${expState.tab === 'settle'}">🤝 結算與統計${unsettledCnt ? ` (${unsettledCnt})` : ''}</button>
+    <div class="exp-mob-tabs" role="tablist" aria-label="記帳檢視切換">
+      <button type="button" role="tab" data-exptab="ledger" aria-controls="expMainPane" aria-selected="${expState.tab === 'ledger'}">📒 花費明細 (${list.length})</button>
+      <button type="button" role="tab" data-exptab="settle" aria-controls="expSidePane" aria-selected="${expState.tab === 'settle'}">🤝 結算與統計${unsettledCnt ? ` (${unsettledCnt})` : ''}</button>
     </div>
 
     <div class="exp-layout" data-tab="${expState.tab}">
-      <div class="exp-main">
+      <div class="exp-main" id="expMainPane">
         <!-- 純粹好讀的花費明細卡片 -->
         <div class="box exp-card">
           <div class="exp-card-hd" style="margin-bottom:.4rem">
@@ -3030,14 +3211,14 @@ function renderExp(){
               <option value="all">全部方式</option>
               ${EXP_METHODS.map(pm => `<option value="${esc(pm)}" ${expState.filterMethod === pm ? 'selected' : ''}>${esc(pm)}</option>`).join('')}
             </select>
-            <input id="expSearchInp" type="search" value="${esc(expState.q)}" placeholder="搜尋項目">
+            <input id="expSearchInp" type="search" value="${esc(expState.q)}" placeholder="搜尋項目" aria-label="搜尋記帳項目" autocomplete="off">
           </div>
           <div id="expLedgerDynamic"></div>
         </div>
       </div>
 
       <!-- 結算、收支表、類別佔比、輕量工具列 -->
-      <aside class="exp-side">
+      <aside class="exp-side" id="expSidePane">
         <div class="box exp-card">
           <div class="exp-card-hd" style="margin-bottom:.4rem">
             <h3 style="margin:0;font-size:.98rem">🤝 智慧結算（最少轉帳）</h3>
@@ -3067,7 +3248,7 @@ function renderExp(){
                   const cls = bTwd > 0 ? 'pos' : bTwd < 0 ? 'neg' : '';
                   const sign = bTwd > 0 ? '+' : bTwd < 0 ? '-' : '';
                   const active = expState.member === n ? 'is-selected' : '';
-                  return `<tr class="exp-bal-row ${active}" data-member="${esc(n)}" title="點擊查看 ${esc(n)} 相關明細">
+                  return `<tr class="exp-bal-row ${active}" data-member="${esc(n)}" tabindex="0" role="button" aria-pressed="${expState.member === n}" title="點擊查看 ${esc(n)} 相關明細">
                     <td><b>${esc(n)}</b><span class="exp-bal-chev" aria-hidden="true">›</span></td>
                     <td>${fTwd(paid[n] || 0)}</td>
                     <td>${fTwd(share[n] || 0)}</td>
@@ -3227,7 +3408,7 @@ function renderExp(){
                 e.origCur === 'TWD' ? `原NT$${Math.round(e.origAmt).toLocaleString()}` : ''
               ].filter(Boolean);
               const isOpen = expState.activeRowId === e.id;
-              return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}">
+              return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
                 <div class="exp-li-body">
                   <span class="exp-li-ic" style="background:${expCatColor(cat)[1]};border-color:${expCatColor(cat)[0]}33" title="${esc(cat)}">${esc(catIcon)}</span>
                   <div class="exp-li-mid">
@@ -3257,23 +3438,39 @@ function renderExp(){
       el.querySelectorAll('.exp-bal-row.is-selected').forEach(r => r.classList.remove('is-selected'));
       updateLedgerDynamic();
     });
-    dyn.querySelectorAll('.exp-list-v2 li[data-row]').forEach(li => li.addEventListener('click', ev => {
-      if (ev.target.closest('button')) return;
-      const id = +li.dataset.row;
-      expState.activeRowId = expState.activeRowId === id ? null : id;
-      updateLedgerDynamic();
-    }));
+    dyn.querySelectorAll('.exp-list-v2 li[data-row]').forEach(li => {
+      const toggleRow = ev => {
+        if (ev.target.closest('button')) return;
+        const id = +li.dataset.row;
+        expState.activeRowId = expState.activeRowId === id ? null : id;
+        updateLedgerDynamic();
+      };
+      li.addEventListener('click', toggleRow);
+      li.addEventListener('keydown', ev => {
+        if (ev.target !== li) return;
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          toggleRow(ev);
+        }
+      });
+    });
     dyn.querySelectorAll('[data-edit]').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
       openExpModal(+b.dataset.edit);
     });
-    dyn.querySelectorAll('[data-del]').forEach(b => b.onclick = ev => {
+    dyn.querySelectorAll('[data-del]').forEach(b => b.onclick = async ev => {
       ev.stopPropagation();
       const id = +b.dataset.del;
       const raw = EXP.rawList();
       const pos = raw.findIndex(x => x.id === id);
       const item = pos >= 0 ? raw[pos] : null;
-      if (!confirm(`確定刪除「${item?.desc || '這筆'}」？`)) return;
+      const ok = await openConfirmDialog({
+        title: '刪除記帳項目',
+        message: `確定刪除「${item?.desc || '這筆'}」？`,
+        confirmText: '確認刪除',
+        danger: true
+      });
+      if (!ok) return;
       if (expState.activeRowId === id) expState.activeRowId = null;
       if (pos >= 0) {
         raw[pos] = { ...item, deleted: true, updatedAt: Date.now() };
@@ -3321,21 +3518,30 @@ function renderExp(){
     renderExp();
   });
 
-  // Click member in balance table -> jump to ledger filtered by that member
-  el.querySelectorAll('.exp-bal-row[data-member]').forEach(tr => tr.onclick = () => {
-    const name = tr.dataset.member;
-    expState.member = expState.member === name ? 'all' : name;
-    if (expState.member !== 'all') expState.tab = 'ledger';
-    renderExp();
-    if (expState.member !== 'all') {
-      showToast(`👤 已篩選「${name}」相關明細`);
-      const banner = $('.exp-member-banner');
-      if (banner){
-        banner.scrollIntoView({behavior:'smooth', block:'nearest'});
-        banner.classList.add('pulse');
-        setTimeout(() => banner.classList.remove('pulse'), 1800);
+  // Click or keyboard-activate member in balance table -> jump to ledger filtered by that member
+  el.querySelectorAll('.exp-bal-row[data-member]').forEach(tr => {
+    const activateMember = () => {
+      const name = tr.dataset.member;
+      expState.member = expState.member === name ? 'all' : name;
+      if (expState.member !== 'all') expState.tab = 'ledger';
+      renderExp();
+      if (expState.member !== 'all') {
+        showToast(`👤 已篩選「${name}」相關明細`);
+        const banner = $('.exp-member-banner');
+        if (banner){
+          banner.scrollIntoView({behavior:'smooth', block:'nearest'});
+          banner.classList.add('pulse');
+          setTimeout(() => banner.classList.remove('pulse'), 1800);
+        }
       }
-    }
+    };
+    tr.onclick = activateMember;
+    tr.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        activateMember();
+      }
+    });
   });
 
   // Settled checkboxes (re-render to update unsettled count & all-settled badge)
@@ -3391,15 +3597,20 @@ function renderExp(){
     ev.target.value = '';
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const {items, extraMembers} = parseExpCsv(reader.result, rate, m);
       if (!items.length) return showToast('⚠️ CSV 內沒有可匯入的記帳資料');
-      let mode = '1';
+      let mode = 'merge';
       if (list.length){
-        mode = prompt(`讀取到 ${items.length} 筆記帳（目前已有 ${list.length} 筆）。\n請輸入：\n1 ＝ 合併加入現有紀錄\n2 ＝ 覆蓋取代現有紀錄`, '1');
-        if (mode === null) return;
-        mode = mode.trim();
-        if (mode !== '1' && mode !== '2') return showToast('已取消匯入（請輸入 1 或 2）');
+        mode = await openChoiceDialog({
+          title: '選擇 CSV 匯入方式',
+          message: `讀取到 ${items.length} 筆記帳（目前已有 ${list.length} 筆）。請問要如何匯入？`,
+          choices: [
+            { value: 'merge', label: '合併加入現有紀錄（保留舊紀錄）', primary: true },
+            { value: 'replace', label: '覆蓋取代現有紀錄（清空舊紀錄）', danger: true }
+          ]
+        });
+        if (!mode) return;
       }
       const now = Date.now();
       const stamped = items.map(it => ({ ...it, updatedAt: now, deleted: false }));
@@ -3410,11 +3621,11 @@ function renderExp(){
         expState.selectedSplit = null;
       }
       const rawExisting = EXP.rawList();
-      const next = mode === '2'
+      const next = mode === 'replace'
         ? [...rawExisting.map(e => ({ ...e, deleted: true, updatedAt: now })), ...stamped]
         : [...rawExisting, ...stamped];
       EXP.saveRaw(next);
-      if (mode === '2') {
+      if (mode === 'replace') {
         EXP.saveSettled({});
         cloudSync.recordKey('exp_settled', {});
         rawExisting.forEach(e => cloudSync.recordExpense({ ...e, deleted: true, updatedAt: now }));
@@ -3423,31 +3634,34 @@ function renderExp(){
       expState.editId = null;
       expState.activeRowId = null;
       renderExp();
-      showToast(`📤 已${mode === '2' ? '覆蓋' : '合併'}匯入 ${items.length} 筆記帳`);
+      showToast(`📤 已${mode === 'replace' ? '覆蓋' : '合併'}匯入 ${items.length} 筆記帳`);
     };
     reader.onerror = () => showToast('⚠️ 讀取檔案失敗');
     reader.readAsText(file, 'UTF-8');
   };
 
   // Manage members
-  $('#expNames').onclick = () => {
-    const v = prompt('輸入成員名稱，以逗號分隔（預設：全,言,甫,君,睿,曄）', m.join(','));
-    if (v){
-      const n = v.split(/[,，]/).map(x => x.trim()).filter(Boolean);
-      if (n.length){
-        store.set('exp_members', n);
-        cloudSync.recordKey('exp_members', n);
-        expState.selectedSplit = null;
-        renderExp();
-        showToast('👥 已更新成員名單');
-      }
+  $('#expNames').onclick = async () => {
+    const nextMembers = await openMembersDialog(m);
+    if (nextMembers && nextMembers.length){
+      store.set('exp_members', nextMembers);
+      cloudSync.recordKey('exp_members', nextMembers);
+      expState.selectedSplit = null;
+      renderExp();
+      showToast('👥 已更新成員名單');
     }
   };
 
   // Clear all
-  $('#expClear').onclick = () => {
+  $('#expClear').onclick = async () => {
     if (!list.length) return showToast('目前已經是空的');
-    if (confirm(`確定要清空全部 ${list.length} 筆記帳紀錄嗎？此動作無法復原。`)){
+    const ok = await openConfirmDialog({
+      title: '清空所有記帳',
+      message: `確定要清空全部 ${list.length} 筆記帳紀錄嗎？此動作無法復原。`,
+      confirmText: '全部清空',
+      danger: true
+    });
+    if (ok){
       const now = Date.now();
       const nextRaw = EXP.rawList().map(e => e.deleted ? e : { ...e, deleted: true, updatedAt: now });
       EXP.saveRaw(nextRaw);
@@ -3464,7 +3678,7 @@ $('#calcToExpBtn')?.addEventListener('click', () => {
   const jpy = Math.round(+$('#mJpyInp').value || 0);
   if (jpy > 0){ expState.prefillJpy = jpy; expState.cur = 'JPY'; }
   expState.tab = 'ledger';
-  $('#calcModal').classList.remove('open');
+  closeModal('#calcModal');
   go('expense');
   setTimeout(() => openExpModal(null), 50);
 });

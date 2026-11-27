@@ -17,17 +17,17 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗻</text></svg>">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">跳至主要內容</a>
 
 <header class="top">
   <div class="top-row">
-    <div class="brand">
+    <h1 class="brand">
       <span class="logo" aria-hidden="true">🗻</span>
       <span class="t">2027 關東家族旅行</span>
-    </div>
+    </h1>
     <span class="net-pill" id="netPill" role="status">📴 離線</span>
     <div class="tools">
       <button type="button" class="iconbtn" id="globalSearchBtn" aria-label="全站綜合搜尋" title="全站綜合搜尋"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span class="lbl">搜尋</span></button>
@@ -37,16 +37,16 @@
       <button type="button" class="iconbtn desktop-only-tool" id="headerThemeBtn" aria-label="切換淺色或深色模式" title="切換淺色／深色模式"><span class="u-ic" id="headerThemeIc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="lbl" id="headerThemeLbl">深色</span></button>
     </div>
   </div>
-  <nav class="tabs" aria-label="主選單"></nav>
+  <nav class="tabs" aria-label="主分頁導覽"></nav>
 </header>
 
-<main>
+<main id="main" tabindex="-1">
   <div id="banner"></div>
 
   <div class="subtabs" id="subtabsMore" role="tablist" aria-label="實用資訊子分頁">
-    <button type="button" role="tab" data-sub="packing" aria-selected="true">🎒 攜帶物品</button>
-    <button type="button" role="tab" data-sub="hotel" aria-selected="false">🏨 住宿行李</button>
-    <button type="button" role="tab" data-sub="info" aria-selected="false">🚨 緊急設定</button>
+    <button type="button" role="tab" data-sub="packing" aria-controls="v-packing" aria-selected="true">🎒 攜帶物品</button>
+    <button type="button" role="tab" data-sub="hotel" aria-controls="v-hotel" aria-selected="false">🏨 住宿行李</button>
+    <button type="button" role="tab" data-sub="info" aria-controls="v-info" aria-selected="false">🚨 緊急設定</button>
   </div>
 
   <!-- 每日行程 -->
@@ -152,7 +152,8 @@
     </div>
     <div class="box pack-add-bar">
       <div class="add-chk-row">
-        <input id="customChkInput" type="text" placeholder="新增個人或家族待辦（例：買兒童雪鏡）">
+        <label class="sr-only" for="customChkInput">新增個人或家族待辦項目</label>
+        <input id="customChkInput" type="text" placeholder="新增個人或家族待辦（例：買兒童雪鏡）" autocomplete="off">
         <button type="button" class="btn primary btn-sm" id="addCustomChkBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>新增</span></button>
       </div>
     </div>
@@ -263,7 +264,7 @@
     <div class="modal-body">
       <div class="calc-rate-row">
         <label for="mRateInp">1 JPY =</label>
-        <input id="mRateInp" type="number" step="0.001" value="0.215">
+        <input id="mRateInp" type="number" step="0.001" value="0.215" inputmode="decimal">
         <span>TWD</span>
         <button type="button" class="btn btn-sm" id="rateLiveBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></span><span>即時匯率</span></button>
       </div>
@@ -310,6 +311,17 @@
   </div>
 </div>
 
+<!-- 站內通用互動確認／選擇／成員管理彈窗（取代原生 confirm / prompt / alert） -->
+<div class="modal-backdrop sheet-wrap" id="dialogModal" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+  <div class="modal-card sheet-card dialog-card">
+    <div class="modal-hd">
+      <h3 id="dialogTitle">確認操作</h3>
+      <button type="button" class="modal-close" id="closeDialogBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
+    </div>
+    <div id="dialogBody" class="modal-body"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- PWA 安裝與離線使用教學 Modal -->
@@ -346,7 +358,7 @@
 </div>
 
 <button type="button" id="backTopBtn" class="back-top" aria-label="回到頁面頂端" title="回到頂端">↑</button>
-<nav class="bottom" aria-label="主選單"></nav>
+<nav class="bottom" aria-label="底部快速導覽"></nav>
 
 <script src="data/trip-data.js"></script>
 <script src="data/places.js"></script>
