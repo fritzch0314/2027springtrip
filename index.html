@@ -30,10 +30,11 @@
     </div>
     <span class="net-pill" id="netPill" role="status">📴 離線</span>
     <div class="tools">
-      <button type="button" class="iconbtn" id="todayJumpBtn" aria-label="跳回今天此刻行程" title="跳回今天此刻行程">📍 <span class="lbl">今天</span></button>
-      <button type="button" class="iconbtn" id="phraseHubBtn" aria-label="旅途日語溝通手冊" title="全場景日語溝通卡">🗣️ <span class="lbl">日語</span></button>
-      <button type="button" class="iconbtn" id="calcBtn" aria-label="快速日幣台幣換算" title="快速匯率換算">💴 <span class="lbl">匯率</span></button>
+      <button type="button" class="iconbtn" id="globalSearchBtn" aria-label="全站綜合搜尋" title="全站綜合搜尋"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span class="lbl">搜尋</span></button>
+      <button type="button" class="iconbtn" id="phraseHubBtn" aria-label="旅途日語溝通手冊" title="全場景日語溝通卡"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8z"/><path d="M8.5 11.5h7M8.5 15h4.5"/></svg></span><span class="lbl">日語</span></button>
+      <button type="button" class="iconbtn" id="calcBtn" aria-label="快速日幣台幣換算" title="快速匯率換算"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 4.5L12 12l5.5-7.5M7 13h10M7 16.5h10M12 12v8.5"/></svg></span><span class="lbl">匯率</span></button>
       <button type="button" class="iconbtn" id="fontCycleBtn" aria-label="切換字級大小" title="點擊切換字級大小">Aa <span id="fontLbl" class="font-lbl">標準</span></button>
+      <button type="button" class="iconbtn desktop-only-tool" id="headerThemeBtn" aria-label="切換淺色或深色模式" title="切換淺色／深色模式"><span class="u-ic" id="headerThemeIc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="lbl" id="headerThemeLbl">深色</span></button>
     </div>
   </div>
   <nav class="tabs" aria-label="主選單"></nav>
@@ -72,7 +73,7 @@
     <div id="bookingDash"></div>
     <div class="searchbox" id="bqWrap" hidden>
       <label class="sr-only" for="bq">搜尋訂票與預訂項目</label>
-      <input id="bq" type="search" placeholder="🔍 搜尋預訂項目、日期、注意事項…（例：晴空塔、新幹線、12/01）" autocomplete="off">
+      <input id="bq" type="search" placeholder="搜尋預訂項目、日期、注意事項…（例：晴空塔、新幹線、12/01）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="bookingStatusFilters" role="group" aria-label="依預訂狀態篩選"></div>
     <div class="filters hscroll" id="bookingCatFilters" role="group" aria-label="依類別篩選"></div>
@@ -88,10 +89,10 @@
   <!-- 交通時刻表與常用連結查詢 -->
   <section class="view" id="v-transit" aria-label="交通時刻表查詢">
     <div class="sec-hd">
-      <h2 class="sectitle" id="transitTitle">🚆 交通時刻表</h2>
+      <h2 class="sectitle" id="transitTitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="13.5" rx="3"/><path d="M5 11h14M9 14.2h.01M15 14.2h.01M8 17l-2 3.5M16 17l2 3.5M7 20h10"/></svg></span><span>交通時刻表</span></h2>
       <div class="sec-hd-actions">
         <span class="filter-count" id="transitCount"></span>
-        <button type="button" class="exp-ghost-btn" id="toggleTqBtn">🔍 搜尋</button>
+        <button type="button" class="exp-ghost-btn" id="toggleTqBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜尋</span></button>
       </div>
     </div>
     <div class="tt-quick-bar">
@@ -103,7 +104,7 @@
     </div>
     <div class="searchbox" id="tqWrap" hidden>
       <label class="sr-only" for="tq">搜尋交通時刻表與連結</label>
-      <input id="tq" type="search" placeholder="🔍 搜尋路線、車站、車次、編號…（例：Skyliner、江之電、#24）" autocomplete="off">
+      <input id="tq" type="search" placeholder="搜尋路線、車站、車次、編號…（例：Skyliner、江之電、#24）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="transitDayFilters" role="group" aria-label="依行程日篩選"></div>
     <div class="filters hscroll" id="transitCatFilters" role="group" aria-label="依交通分類篩選"></div>
@@ -113,15 +114,15 @@
   <!-- 美食指南 (A/B/C 推薦餐廳) -->
   <section class="view" id="v-food" aria-label="推薦餐廳">
     <div class="sec-hd">
-      <h2 class="sectitle">🍽️ 推薦餐廳</h2>
+      <h2 class="sectitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3v7a2.5 2.5 0 0 0 2.5 2.5H10V21M10 3v6M7 6h3M16.5 3v18M16.5 3c2 1.2 2.5 4.2 2.5 7.5h-2.5"/></svg></span><span>推薦餐廳</span></h2>
       <div class="sec-hd-actions">
         <span class="filter-count" id="foodCount"></span>
-        <button type="button" class="exp-ghost-btn" id="toggleFqBtn">🔍 搜尋</button>
+        <button type="button" class="exp-ghost-btn" id="toggleFqBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜尋</span></button>
       </div>
     </div>
     <div class="searchbox" id="fqWrap" hidden>
       <label class="sr-only" for="fq">搜尋餐廳</label>
-      <input id="fq" type="search" placeholder="🔍 搜尋餐廳、料理或點餐方式…（例：敘敘苑、鰻魚飯、壽司郎、中文平板）" autocomplete="off">
+      <input id="fq" type="search" placeholder="搜尋餐廳、料理或點餐方式…（例：敘敘苑、鰻魚飯、壽司郎、中文平板）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="foodDayFilters" role="group" aria-label="依天數篩選餐廳"></div>
     <div class="filters hscroll" id="foodTierFilters" role="group" aria-label="依等級篩選餐廳"></div>
@@ -136,19 +137,23 @@
 
   <!-- 攜帶物品 -->
   <section class="view" id="v-packing" aria-label="攜帶物品">
-    <h2 class="sectitle sr-only-screen">🎒 攜帶物品與清單</h2>
-    <div class="box pack-dash">
-      <div class="pack-dash-top">
-        <b id="progtxt">完成 0 / 0</b>
-        <div class="pack-dash-actions">
-          <button type="button" class="exp-ghost-btn" id="filterUncheckedBtn">僅看未完成</button>
-          <button type="button" class="exp-ghost-btn" id="resetChk">🔄 重設</button>
+    <div class="page-hero pack-hero">
+      <div class="bk-hero-top">
+        <div>
+          <h2 class="bk-hero-title">🎒 攜帶物品 · 完成 <b id="progtxt">0 / 0</b>（<span id="progpct">0%</span>）</h2>
+          <div class="bk-hero-sub"><span>個人本機打包清單 · 僅儲存於此裝置</span></div>
+        </div>
+        <div class="bk-hero-actions">
+          <button type="button" class="hero-pill-btn" id="filterUncheckedBtn">僅看未完成</button>
+          <button type="button" class="hero-pill-btn" id="resetChk"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></span><span>重設</span></button>
         </div>
       </div>
-      <div class="progress" aria-hidden="true"><div id="progbar"></div></div>
+      <div class="bk-hero-prog" aria-hidden="true"><i id="progbar"></i></div>
+    </div>
+    <div class="box pack-add-bar">
       <div class="add-chk-row">
-        <input id="customChkInput" type="text" placeholder="➕ 新增個人或家族待辦（例：買兒童雪鏡）">
-        <button type="button" class="btn primary btn-sm" id="addCustomChkBtn">＋ 新增</button>
+        <input id="customChkInput" type="text" placeholder="新增個人或家族待辦（例：買兒童雪鏡）">
+        <button type="button" class="btn primary btn-sm" id="addCustomChkBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>新增</span></button>
       </div>
     </div>
     <div class="pack-wrap" id="checks"></div>
@@ -167,20 +172,20 @@
 <div class="modal-backdrop sheet-wrap" id="phraseHubModal" role="dialog" aria-modal="true" aria-labelledby="hubTitle">
   <div class="modal-card wide sheet-card">
     <div class="modal-hd">
-      <h3 id="hubTitle">🗣️ 旅途指差し日語溝通手冊</h3>
-      <button type="button" class="modal-close" id="closeHubBtn">✕ 關閉</button>
+      <h3 id="hubTitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8z"/><path d="M8.5 11.5h7M8.5 15h4.5"/></svg></span><span>旅途指差し日語溝通手冊</span></h3>
+      <button type="button" class="modal-close" id="closeHubBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
     <div class="modal-body">
       <div class="searchbox">
         <label class="sr-only" for="hubSearch">搜尋日語會話</label>
-        <input id="hubSearch" type="search" placeholder="🔍 搜尋關鍵字…（例：免稅、置物櫃、雪胎、發燒、合照、刷卡、月台）" autocomplete="off">
+        <input id="hubSearch" type="search" placeholder="搜尋關鍵字…（例：免稅、置物櫃、雪胎、發燒、合照、刷卡、月台）" autocomplete="off">
       </div>
       <div class="filters" id="hubCats" role="group" aria-label="依旅途情境篩選日語會話"></div>
       <div id="partyBar" class="party-bar">
         <span class="party-title">👨‍👩‍👦‍👦 <b>用餐人數：</b></span>
         <div class="party-controls">
-          <span class="party-grp">大人 <button type="button" class="qty-btn" id="adultMinus" aria-label="減少大人人數">−</button> <b id="adultCnt">4</b> <button type="button" class="qty-btn" id="adultPlus" aria-label="增加大人人數">＋</button></span>
-          <span class="party-grp">小孩 <button type="button" class="qty-btn" id="kidMinus" aria-label="減少小孩人數">−</button> <b id="kidCnt">2</b> <button type="button" class="qty-btn" id="kidPlus" aria-label="增加小孩人數">＋</button></span>
+          <span class="party-grp">大人 <button type="button" class="qty-btn" id="adultMinus" aria-label="減少大人人數"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span></button> <b id="adultCnt">4</b> <button type="button" class="qty-btn" id="adultPlus" aria-label="增加大人人數"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button></span>
+          <span class="party-grp">小孩 <button type="button" class="qty-btn" id="kidMinus" aria-label="減少小孩人數"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span></button> <b id="kidCnt">2</b> <button type="button" class="qty-btn" id="kidPlus" aria-label="增加小孩人數"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button></span>
         </div>
         <span class="party-summary" id="partySummary">（共 6 位，即時同步候位卡）</span>
       </div>
@@ -193,13 +198,13 @@
 <div class="modal-backdrop sheet-wrap" id="searchModal" role="dialog" aria-modal="true" aria-labelledby="searchTitle">
   <div class="modal-card wide sheet-card">
     <div class="modal-hd">
-      <h3 id="searchTitle">🔍 全站綜合搜尋</h3>
-      <button type="button" class="modal-close" id="closeSearchBtn">✕ 關閉</button>
+      <h3 id="searchTitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>全站綜合搜尋</span></h3>
+      <button type="button" class="modal-close" id="closeSearchBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
     <div class="modal-body">
       <div class="searchbox">
         <label class="sr-only" for="q">搜尋行程、訂票、時刻表與餐廳</label>
-        <input id="q" type="search" placeholder="🔍 搜尋景點、餐廳、班次、訂票提醒、時刻表…（例：晴空塔、はくたか、黑貓、樹冰祭、敘敘苑）" autocomplete="off">
+        <input id="q" type="search" placeholder="搜尋景點、餐廳、班次、訂票提醒、時刻表…（例：晴空塔、はくたか、黑貓、樹冰祭、敘敘苑）" autocomplete="off">
       </div>
       <div class="results" id="results"></div>
       <div id="searchHint" class="search-hint">輸入關鍵字即可一次搜尋 10 天行程、推薦餐廳、訂票提醒與交通時刻表。</div>
@@ -214,8 +219,8 @@
     <div class="m-ja" id="mJa"></div>
     <div class="phrase-card ro display-ro" id="mRo"></div>
     <div class="display-actions">
-      <button type="button" class="btn" id="speakPhraseBtn">🔊 播放日語發音</button>
-      <button type="button" class="btn primary" id="closeModalBtn">✕ 關閉畫面</button>
+      <button type="button" class="btn primary" id="speakPhraseBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><span>播放日語發音</span></button>
+      <button type="button" class="btn" id="closeModalBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
   </div>
 </div>
@@ -227,9 +232,9 @@
     <div class="m-ja" id="plJa"></div>
     <div class="phrase-card ro display-ro" id="plRo"></div>
     <div class="display-actions">
-      <a class="btn primary" id="plMapBtn" href="#" target="_blank" rel="noopener">🗺️ 開啟 Google 地圖</a>
-      <button type="button" class="btn" id="plSpeakBtn">🔊 播放日語發音</button>
-      <button type="button" class="btn" id="closePlaceBtn">✕ 關閉</button>
+      <a class="btn primary" id="plMapBtn" href="#" target="_blank" rel="noopener"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.3-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.7 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span>Google 地圖 ↗</span></a>
+      <button type="button" class="btn" id="plSpeakBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><span>播放發音</span></button>
+      <button type="button" class="btn" id="closePlaceBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
   </div>
 </div>
@@ -244,7 +249,7 @@
     <div class="taxi-addr" id="taxiAddr"></div>
     <div><a class="taxi-tel" id="taxiTel" href="#"></a></div>
     <div class="taxi-tip">💡 可將電話號碼提供給司機輸入車機導航</div>
-    <button type="button" class="btn primary" id="closeTaxiBtn">✕ 關閉畫面</button>
+    <button type="button" class="btn" id="closeTaxiBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉畫面</span></button>
   </div>
 </div>
 
@@ -252,15 +257,15 @@
 <div class="modal-backdrop sheet-wrap" id="calcModal" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
   <div class="modal-card sheet-card calc-card">
     <div class="modal-hd">
-      <h3 id="calcTitle">💴 日幣 ↔ 台幣換算</h3>
-      <button type="button" class="modal-close" id="closeCalcBtn">✕ 關閉</button>
+      <h3 id="calcTitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 4.5L12 12l5.5-7.5M7 13h10M7 16.5h10M12 12v8.5"/></svg></span><span>日幣 ↔ 台幣換算</span></h3>
+      <button type="button" class="modal-close" id="closeCalcBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
     <div class="modal-body">
       <div class="calc-rate-row">
         <label for="mRateInp">1 JPY =</label>
         <input id="mRateInp" type="number" step="0.001" value="0.215">
         <span>TWD</span>
-        <button type="button" class="btn btn-sm" id="rateLiveBtn">🔄 即時匯率</button>
+        <button type="button" class="btn btn-sm" id="rateLiveBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></span><span>即時匯率</span></button>
       </div>
       <div id="rateNote" class="rate-note"></div>
       <div class="calc-row">
@@ -276,7 +281,7 @@
         <button type="button" data-jpy="10000">¥10,000</button>
       </div>
       <div class="calc-foot">
-        <button type="button" class="btn primary" id="calcToExpBtn">🧾 帶入金額去記帳 →</button>
+        <button type="button" class="btn primary" id="calcToExpBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3.5h14v17l-2.3-1.6-2.4 1.6-2.3-1.6-2.3 1.6-2.4-1.6L5 20.5z"/><path d="M9.5 8.5l2.5 3 2.5-3M9 12.5h6M9 15h6M12 11.5v5.5"/></svg></span><span>帶入金額去記帳 →</span></button>
       </div>
     </div>
   </div>
@@ -286,9 +291,9 @@
 <div class="modal-backdrop sheet-wrap exp-modal-wrap" id="expFormModal" role="dialog" aria-modal="true" aria-labelledby="expModalTitle">
   <div class="modal-card sheet-card exp-modal-card">
     <div class="modal-hd exp-modal-hd">
-      <button type="button" class="exp-hd-cancel" id="closeExpModalBtn">✕ 取消</button>
+      <button type="button" class="exp-hd-cancel" id="closeExpModalBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>取消</span></button>
       <h3 id="expModalTitle">新增記帳</h3>
-      <button type="button" class="exp-hd-save" id="expModalSaveBtn">✓ 儲存</button>
+      <button type="button" class="exp-hd-save" id="expModalSaveBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span><span>儲存</span></button>
     </div>
     <div id="expFormBody" class="modal-body"></div>
   </div>
@@ -299,7 +304,7 @@
   <div class="modal-card wide sheet-card">
     <div class="modal-hd">
       <h3 id="guideTitle"></h3>
-      <button type="button" class="modal-close" id="closeGuideBtn">✕ 關閉</button>
+      <button type="button" class="modal-close" id="closeGuideBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
     <div id="guideBody" class="modal-body"></div>
   </div>
@@ -311,8 +316,8 @@
 <div class="modal-backdrop sheet-wrap" id="pwaModal" role="dialog" aria-modal="true" aria-labelledby="pwaTitle">
   <div class="modal-card sheet-card pwa-card">
     <div class="modal-hd">
-      <h3 id="pwaTitle">📲 安裝「關東家族旅行 App」</h3>
-      <button type="button" class="modal-close" id="closePwaModalBtn">✕ 關閉</button>
+      <h3 id="pwaTitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg></span><span>安裝「關東家族旅行 App」</span></h3>
+      <button type="button" class="modal-close" id="closePwaModalBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
     </div>
     <div class="modal-body">
       <p class="pwa-desc">安裝至手機主畫面後，可像原生 App 全螢幕開啟，在飛機上、地下鐵或山區無網路時也能<b>100% 離線查閱行程、訂票提醒、班次速查、餐廳與勾選清單</b>！</p>
@@ -335,7 +340,7 @@
         </ol>
       </div>
       <div class="pwa-status" id="pwaSwStatus">正在檢查離線快取狀態…</div>
-      <button type="button" class="btn primary pwa-ok-btn" id="pwaOkBtn">我知道了</button>
+      <button type="button" class="btn pwa-ok-btn" id="pwaOkBtn">我知道了</button>
     </div>
   </div>
 </div>
