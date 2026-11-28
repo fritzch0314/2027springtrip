@@ -76,5 +76,11 @@ const PLACE_INFO = {
   '川越祭會館': {q:'川越まつり会館', ja:'川越まつり会館', ro:'Kawagoe Matsuri Kaikan'},
   '大正浪漫夢通': {q:'大正浪漫夢通り 川越', ja:'大正浪漫夢通り', ro:'Taishou Roman Yume-doori'},
   '川越熊野神社': {q:'川越熊野神社', ja:'川越熊野神社', ro:'Kawagoe Kumano Jinja'},
-  '蓮馨寺公車站': {q:'蓮馨寺 バス停 川越', ja:'蓮馨寺 バス停', ro:'Renkeiji Basutei'}
+  '蓮馨寺公車站': {q:'蓮馨寺 バス停 川越', ja:'蓮馨寺 バス停', ro:'Renkeiji Basutei'},
+  '鎌倉高校前平交道': {q:'鎌倉高校前駅 踏切', ja:'鎌倉高校前駅 踏切', ro:'Kamakurakoukou-mae Eki Fumikiri'},
+  '白絲瀑布': {q:'白糸の滝 軽井沢', ja:'白糸の滝（軽井沢）', ro:'Shiraito no Taki'},
+  '輕井澤聖保羅天主教堂': {q:'軽井沢聖パウロカトリック教会', ja:'軽井沢聖パウロカトリック教会', ro:'Karuizawa Sei Pauro Katorikku Kyoukai'},
+  '河口湖遊覽船 天晴號': {q:'河口湖遊覧船 天晴', ja:'河口湖遊覧船 天晴（あっぱれ）', ro:'Kawaguchiko Yuuransen Appare'},
+  '東武淺草站': {q:'東武浅草駅 東京', ja:'東武浅草駅', ro:'Toubu Asakusa Eki'},
+  '東京晴空塔站': {q:'とうきょうスカイツリー駅', ja:'とうきょうスカイツリー駅', ro:'Toukyou Sukai Tsurii Eki'}
 };
