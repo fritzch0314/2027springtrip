@@ -404,7 +404,7 @@ const BOOKINGS = [
    url:'https://www.fujiview.jp/',
    tel:'+81-555-83-2211',
    telLabel:'訂位專線 +81-555-83-2211 (10:00–18:00 JST)',
-   note:'敷島（週三四休）／Bellevue（週一二休）於 2/5 除夕皆營業；採兩部制「17:45／19:45」（L.O. 20:00），請本週內立刻預約 6 人 17:45 場次。',
+   note:'敷島（週三四休）／Bellevue（週一二休）於 2/5 除夕皆營業；採兩部制「17:45／19:45」',
    ttIds:[],
    cal:[]},
 
@@ -544,10 +544,10 @@ const BOOKINGS = [
    openTwt:'已開放（現在即可訂）',
    dayLabel:'Day 2 (2/2 09:00–19:00)／Day 3 (2/3 08:30–16:00)', days:[2,3],
    cat:'交通／包車',
-   title:'東京 10 小時包車（7 人座 Toyota Alphard × 2 天）',
-   shortTitle:'Day 2–3 Alphard 10H 包車',
+   title:'東京 10 小時包車（2 天）',
+   shortTitle:'Day 2–3 10H 包車',
    url:'https://www.kkday.com/zh-tw/product/765786',
-   note:'6 人剛好滿座（第 2 排留長輩）。確認：1. 綠牌合法車；2. 含過路費、停車費、Day 3 雪胎與異地放空費（東京接→輕井澤西館放）；3. Day 2 晚先於 MIMARU 黑貓寄大行李至河口湖，Day 3 輕裝上 Alphard。',
+   note:'確認：1. 綠牌合法車；2. 含過路費、停車費、Day 3 雪胎與異地放空費（東京接→輕井澤西館放）；3. Day 2 晚先於 MIMARU 黑貓寄大行李至河口湖。',
    ttIds:[],
    cal:[]}
 ];
