@@ -86,7 +86,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v59',
+  version: 'v60',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -94,6 +94,7 @@ const APP_CONFIG = {
   firebase: { projectId: 'springtrip-64841', apiKey: '' }
 };
 const APP_VERSION = APP_CONFIG.version;
+const MAP_CACHE_NAME = 'kanto-trip-maps-v1';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -538,8 +539,8 @@ const VIEWS = [
   ['expense','🧾','旅途記帳','記帳'],
   ['more','ℹ️','實用資訊','資訊']
 ];
-const ALL_VIEWS = ['day','transit','food','booking','expense','hotel','packing','info','more'];
-const SUB_PARENT = {hotel:'more', packing:'more', info:'more'};
+const ALL_VIEWS = ['day','transit','food','booking','expense','hotel','packing','maps','info','more'];
+const SUB_PARENT = {hotel:'more', packing:'more', maps:'more', info:'more'};
 const lastSub = {more:'packing'};
 
 const dirtyViews = new Set();
@@ -556,6 +557,7 @@ function renderViewByName(view){
   else if (view === 'expense') { renderExp(); autoLiveRate(); }
   else if (view === 'hotel') renderHotels();
   else if (view === 'packing') renderChecks();
+  else if (view === 'maps') renderMaps();
   else if (view === 'info') renderInfo();
 }
 function markDirty(...views){
@@ -608,9 +610,10 @@ function go(view, push=true){
   document.querySelectorAll('.subtabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.sub === view));
   if ($('#banner')) $('#banner').style.display = view === 'day' ? '' : 'none';
   document.body.classList.toggle('on-expense', view === 'expense');
-  if (dirtyViews.has(view) || view === 'expense') renderViewByName(view);
+  if (dirtyViews.has(view) || view === 'expense' || view === 'maps') renderViewByName(view);
   if (view === 'transit') requestAnimationFrame(() => { scrollActiveFilter('#transitDayFilters', false); syncHScrollFades($('#v-transit')); });
   if (view === 'food') requestAnimationFrame(() => { scrollActiveFilter('#foodDayFilters', false); syncHScrollFades($('#v-food')); });
+  if (view === 'maps') requestAnimationFrame(() => { scrollActiveFilter('#mapDayFilters', false); syncHScrollFades($('#v-maps')); });
   if (view === 'day') requestAnimationFrame(() => { const c = $('#daypicker .daychip[aria-selected="true"]'); if (c) centerChip(c, false); syncHScrollFades($('#v-day')); });
   if (view === 'booking') requestAnimationFrame(() => syncHScrollFades($('#v-booking')));
   if (view === 'expense') requestAnimationFrame(() => syncHScrollFades($('#v-expense')));
@@ -820,11 +823,486 @@ const GUIDE_MODALS = {
 function openGuideModal(key){
   const g = GUIDE_MODALS[key];
   if (!g) return;
+  const linkedMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => m.guideKey === key);
+  const mapsStrip = linkedMaps.length ? `
+    <div class="vg-maps-strip">
+      <div class="vg-maps-hd">🗺️ 對應官方高解析原圖（點擊可雙指縮放）</div>
+      <div class="vg-maps-row">
+        ${linkedMaps.map(m => `<button type="button" class="vg-map-btn" onclick="openMapViewer('${esc(m.id)}')">
+          <img src="${esc(m.thumb)}" alt="" loading="lazy">
+          <span><b>${esc(m.title)}</b><small>${esc(m.subtitle)}</small></span>
+        </button>`).join('')}
+      </div>
+    </div>` : '';
   $('#guideTitle').textContent = g.title;
-  $('#guideBody').innerHTML = g.html();
+  $('#guideBody').innerHTML = g.html() + mapsStrip;
   openModal('#guideModal');
 }
 bindModal('#guideModal', '#closeGuideBtn');
+
+/* =========================================================
+   🗺️ 互動縮放地圖檢視器（零依賴 Pointer Events + WCAG 單手按鈕）
+   ========================================================= */
+const mvState = {
+  map: null, pageIdx: 0,
+  scale: 1, tx: 0, ty: 0,
+  minScale: 1, maxScale: 4,
+  dimmed: false,
+  pointers: new Map(),
+  pinchStartDist: 0, pinchStartScale: 1,
+  pinchMidX: 0, pinchMidY: 0, pinchStartTx: 0, pinchStartTy: 0,
+  panStartX: 0, panStartY: 0, panOriginTx: 0, panOriginTy: 0,
+  lastTapTime: 0, lastTapX: 0, lastTapY: 0
+};
+
+function mvClamp(){
+  const stage = $('#mvStage');
+  const img = $('#mvImg');
+  if (!stage || !img) return;
+  if (mvState.scale <= 1.01) { mvState.scale = 1; mvState.tx = 0; mvState.ty = 0; return; }
+  const sw = stage.clientWidth, sh = stage.clientHeight;
+  const iw = img.offsetWidth * mvState.scale, ih = img.offsetHeight * mvState.scale;
+  const maxX = Math.max(0, (iw - sw) / 2 + 40);
+  const maxY = Math.max(0, (ih - sh) / 2 + 40);
+  mvState.tx = Math.max(-maxX, Math.min(maxX, mvState.tx));
+  mvState.ty = Math.max(-maxY, Math.min(maxY, mvState.ty));
+}
+
+function mvApplyTransform(smooth = false){
+  const img = $('#mvImg');
+  const resetBtn = $('#mvZoomResetBtn');
+  if (!img) return;
+  mvClamp();
+  img.style.transition = smooth ? 'transform .18s ease-out' : 'none';
+  img.style.transform = `translate3d(${mvState.tx}px, ${mvState.ty}px, 0) scale(${mvState.scale})`;
+  if (resetBtn) resetBtn.textContent = `${Math.round(mvState.scale * 100)}%`;
+  const stage = $('#mvStage');
+  if (stage) stage.classList.toggle('is-zoomed', mvState.scale > 1.02);
+}
+
+function mvZoomBy(factor, cx = null, cy = null, smooth = true){
+  const stage = $('#mvStage');
+  const prev = mvState.scale;
+  const next = Math.max(mvState.minScale, Math.min(mvState.maxScale, +(prev * factor).toFixed(3)));
+  if (next === prev) return;
+  if (stage && cx !== null && cy !== null) {
+    const r = stage.getBoundingClientRect();
+    const ox = cx - (r.left + r.width / 2);
+    const oy = cy - (r.top + r.height / 2);
+    const ratio = next / prev;
+    mvState.tx = ox - (ox - mvState.tx) * ratio;
+    mvState.ty = oy - (oy - mvState.ty) * ratio;
+  }
+  mvState.scale = next;
+  if (next <= 1.02) { mvState.scale = 1; mvState.tx = 0; mvState.ty = 0; }
+  mvApplyTransform(smooth);
+}
+
+function mvResetZoom(smooth = true){
+  mvState.scale = 1; mvState.tx = 0; mvState.ty = 0;
+  mvApplyTransform(smooth);
+}
+
+function mvLoadPage(idx){
+  const m = mvState.map;
+  if (!m || !m.pages || !m.pages.length) return;
+  mvState.pageIdx = Math.max(0, Math.min(m.pages.length - 1, idx));
+  const pg = m.pages[mvState.pageIdx];
+  const img = $('#mvImg');
+  const loading = $('#mvLoading');
+  mvResetZoom(false);
+  if (loading) { loading.hidden = false; loading.textContent = '載入地圖中…'; }
+  img.classList.remove('is-loaded');
+  img.alt = `${m.title} — ${pg.label}`;
+  img.onload = () => {
+    if (loading) loading.hidden = true;
+    img.classList.add('is-loaded');
+    mvResetZoom(false);
+  };
+  img.onerror = () => {
+    if (loading) { loading.hidden = false; loading.textContent = '圖片載入失敗（離線狀態請先下載離線包）'; }
+  };
+  img.src = pg.src;
+
+  const multi = m.pages.length > 1;
+  const tabsEl = $('#mvTabs');
+  if (tabsEl) {
+    tabsEl.hidden = !multi;
+    if (multi) {
+      tabsEl.innerHTML = m.pages.map((p, i) =>
+        `<button type="button" role="tab" class="mv-tab" aria-selected="${i === mvState.pageIdx}" data-pg="${i}">${esc(p.label)}</button>`
+      ).join('');
+      tabsEl.querySelectorAll('.mv-tab').forEach(b => b.onclick = () => mvLoadPage(+b.dataset.pg));
+    }
+  }
+  const prevBtn = $('#mvPrevBtn'), nextBtn = $('#mvNextBtn');
+  if (prevBtn) { prevBtn.hidden = !multi; prevBtn.disabled = mvState.pageIdx === 0; }
+  if (nextBtn) { nextBtn.hidden = !multi; nextBtn.disabled = mvState.pageIdx === m.pages.length - 1; }
+}
+
+function openMapViewer(mapId, pageIdx = 0){
+  const m = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).find(x => x.id === mapId);
+  if (!m) return;
+  mvState.map = m;
+  mvState.pointers.clear();
+  $('#mvTitle').textContent = m.title;
+  $('#mvSub').textContent = `${m.dayLabel} · ${m.subtitle}`;
+  const drv = $('#mvDriveLink');
+  if (drv) drv.href = m.driveUrl;
+
+  const sumWrap = $('#mvSummaryWrap');
+  const sumBody = $('#mvSummaryBody');
+  const sumToggle = $('#mvSummaryToggle');
+  const guide = m.guideKey && GUIDE_MODALS[m.guideKey] ? GUIDE_MODALS[m.guideKey] : null;
+  const tipsHtmlStr = (m.tips && m.tips.length)
+    ? `<ul class="mv-tips-list">${m.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`
+    : '';
+  const hasSummary = !!(guide || tipsHtmlStr);
+  if (sumWrap && sumBody && sumToggle) {
+    sumWrap.hidden = !hasSummary;
+    if (hasSummary) {
+      $('#mvSummaryLabel').textContent = guide ? '📌 本團重點提示與動線圖解（點擊展開）' : `📌 本團重點提示（${m.tips.length} 則）`;
+      sumBody.innerHTML = tipsHtmlStr + (guide ? `<div class="mv-guide-embed">${guide.html()}</div>` : '');
+      sumBody.hidden = true;
+      sumToggle.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  const dimBtn = $('#mvDimBtn');
+  if (dimBtn) {
+    dimBtn.setAttribute('aria-pressed', String(mvState.dimmed));
+    $('#mvStage')?.classList.toggle('is-dimmed', mvState.dimmed);
+  }
+
+  const hint = $('#mvHint');
+  if (hint) {
+    hint.classList.add('show');
+    clearTimeout(mvState.hintTimer);
+    mvState.hintTimer = setTimeout(() => hint.classList.remove('show'), 2600);
+  }
+
+  mvLoadPage(pageIdx);
+  openModal('#mapViewerModal');
+}
+
+(function initMapViewer(){
+  bindModal('#mapViewerModal', '#closeMapViewerBtn', () => { mvState.pointers.clear(); });
+  const stage = $('#mvStage');
+  if (!stage) return;
+
+  $('#mvSummaryToggle')?.addEventListener('click', () => {
+    const body = $('#mvSummaryBody');
+    const btn = $('#mvSummaryToggle');
+    if (!body || !btn) return;
+    const nextOpen = body.hidden;
+    body.hidden = !nextOpen;
+    btn.setAttribute('aria-expanded', String(nextOpen));
+  });
+
+  $('#mvZoomInBtn')?.addEventListener('click', () => mvZoomBy(1.38));
+  $('#mvZoomOutBtn')?.addEventListener('click', () => mvZoomBy(1 / 1.38));
+  $('#mvZoomResetBtn')?.addEventListener('click', () => mvResetZoom(true));
+  $('#mvPrevBtn')?.addEventListener('click', () => mvLoadPage(mvState.pageIdx - 1));
+  $('#mvNextBtn')?.addEventListener('click', () => mvLoadPage(mvState.pageIdx + 1));
+  $('#mvDimBtn')?.addEventListener('click', () => {
+    mvState.dimmed = !mvState.dimmed;
+    $('#mvDimBtn').setAttribute('aria-pressed', String(mvState.dimmed));
+    stage.classList.toggle('is-dimmed', mvState.dimmed);
+  });
+
+  stage.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    mvZoomBy(factor, e.clientX, e.clientY, false);
+  }, { passive: false });
+
+  stage.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    stage.setPointerCapture(e.pointerId);
+    mvState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (mvState.pointers.size === 1) {
+      const now = Date.now();
+      const dt = now - mvState.lastTapTime;
+      const dist = Math.hypot(e.clientX - mvState.lastTapX, e.clientY - mvState.lastTapY);
+      if (dt < 300 && dist < 36) {
+        mvState.lastTapTime = 0;
+        if (mvState.scale > 1.2) mvResetZoom(true);
+        else mvZoomBy(2.2, e.clientX, e.clientY, true);
+        return;
+      }
+      mvState.lastTapTime = now;
+      mvState.lastTapX = e.clientX;
+      mvState.lastTapY = e.clientY;
+      mvState.panStartX = e.clientX;
+      mvState.panStartY = e.clientY;
+      mvState.panOriginTx = mvState.tx;
+      mvState.panOriginTy = mvState.ty;
+    } else if (mvState.pointers.size === 2) {
+      const [p1, p2] = Array.from(mvState.pointers.values());
+      mvState.pinchStartDist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      mvState.pinchStartScale = mvState.scale;
+      mvState.pinchMidX = (p1.x + p2.x) / 2;
+      mvState.pinchMidY = (p1.y + p2.y) / 2;
+      mvState.pinchStartTx = mvState.tx;
+      mvState.pinchStartTy = mvState.ty;
+    }
+  });
+
+  stage.addEventListener('pointermove', e => {
+    if (!mvState.pointers.has(e.pointerId)) return;
+    mvState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (mvState.pointers.size === 1 && mvState.scale > 1.02) {
+      mvState.tx = mvState.panOriginTx + (e.clientX - mvState.panStartX);
+      mvState.ty = mvState.panOriginTy + (e.clientY - mvState.panStartY);
+      mvApplyTransform(false);
+    } else if (mvState.pointers.size === 2) {
+      const [p1, p2] = Array.from(mvState.pointers.values());
+      const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+      const nextScale = Math.max(mvState.minScale, Math.min(mvState.maxScale, mvState.pinchStartScale * (dist / mvState.pinchStartDist)));
+      const r = stage.getBoundingClientRect();
+      const ox = mvState.pinchMidX - (r.left + r.width / 2);
+      const oy = mvState.pinchMidY - (r.top + r.height / 2);
+      const ratio = nextScale / mvState.pinchStartScale;
+      mvState.scale = nextScale;
+      mvState.tx = ox - (ox - mvState.pinchStartTx) * ratio + (midX - mvState.pinchMidX);
+      mvState.ty = oy - (oy - mvState.pinchStartTy) * ratio + (midY - mvState.pinchMidY);
+      mvApplyTransform(false);
+    }
+  });
+
+  const endPtr = e => {
+    mvState.pointers.delete(e.pointerId);
+    if (mvState.pointers.size === 1) {
+      const [rem] = Array.from(mvState.pointers.values());
+      mvState.panStartX = rem.x;
+      mvState.panStartY = rem.y;
+      mvState.panOriginTx = mvState.tx;
+      mvState.panOriginTy = mvState.ty;
+    }
+    if (mvState.scale <= 1.03) mvResetZoom(true);
+  };
+  stage.addEventListener('pointerup', endPtr);
+  stage.addEventListener('pointercancel', endPtr);
+
+  document.addEventListener('keydown', e => {
+    if (!$('#mapViewerModal')?.classList.contains('open')) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); mvZoomBy(1.3); }
+    else if (e.key === '-' || e.key === '_') { e.preventDefault(); mvZoomBy(1 / 1.3); }
+    else if (e.key === '0') { e.preventDefault(); mvResetZoom(true); }
+    else if (e.key === 'ArrowLeft' && mvState.map?.pages.length > 1) { e.preventDefault(); mvLoadPage(mvState.pageIdx - 1); }
+    else if (e.key === 'ArrowRight' && mvState.map?.pages.length > 1) { e.preventDefault(); mvLoadPage(mvState.pageIdx + 1); }
+  });
+})();
+
+/* =========================================================
+   🗺️ 地圖圖庫 (v-maps) ＆ 獨立離線地圖包下載器
+   ========================================================= */
+let mapOfflineBusy = false;
+
+function getAllMapAssetUrls(){
+  const urls = [];
+  (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).forEach(m => {
+    if (m.thumb) urls.push(m.thumb);
+    (m.pages || []).forEach(p => { if (p.src) urls.push(p.src); });
+  });
+  return Array.from(new Set(urls));
+}
+
+async function getCachedMapUrlSet(){
+  const set = new Set();
+  if (!('caches' in window)) return set;
+  try {
+    const cache = await caches.open(MAP_CACHE_NAME);
+    const keys = await cache.keys();
+    keys.forEach(req => {
+      try {
+        const u = new URL(req.url);
+        const idx = u.pathname.indexOf('assets/maps/');
+        if (idx >= 0) set.add(u.pathname.slice(idx));
+      } catch(_){}
+    });
+  } catch(_){}
+  return set;
+}
+
+async function refreshMapOfflineStatus(){
+  const txt = $('#mapOfflineTxt');
+  const bar = $('#mapOfflineBar');
+  const btn = $('#mapOfflineBtn');
+  if (!txt || !bar || !btn) return;
+  const allUrls = getAllMapAssetUrls();
+  const totalBytes = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : [])
+    .reduce((acc, m) => acc + (m.pages || []).reduce((s, p) => s + (p.bytes || 0), 0), 0);
+  const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
+
+  if (!('caches' in window)) {
+    txt.textContent = `本瀏覽器不支援離線快取，仍可線上縮放檢視（共 ${allUrls.length} 張圖）`;
+    bar.style.width = '0%';
+    btn.hidden = true;
+    return;
+  }
+  const cachedSet = await getCachedMapUrlSet();
+  const doneCount = allUrls.filter(u => cachedSet.has(u)).length;
+  const pct = allUrls.length ? Math.round(doneCount / allUrls.length * 100) : 0;
+  bar.style.width = `${pct}%`;
+
+  if (doneCount >= allUrls.length && allUrls.length > 0) {
+    txt.textContent = `✓ 已完整離線快取（${doneCount} / ${allUrls.length} 張圖・約 ${totalMB} MB），無網路也能順暢查看`;
+    btn.textContent = '✓ 已全部離線（點此檢查更新）';
+  } else if (doneCount > 0) {
+    txt.textContent = `已離線快取 ${doneCount} / ${allUrls.length} 張圖（${pct}%）· 建議行前於 Wi-Fi 下一次預載（約 ${totalMB} MB）`;
+    btn.textContent = `📥 下載剩餘離線圖（${allUrls.length - doneCount}）`;
+  } else {
+    txt.textContent = `尚未預載離線地圖 · 建議行前於 Wi-Fi 下按一鍵下載（約 ${totalMB} MB，不影響首屏速度）`;
+    btn.textContent = '📥 一鍵下載離線包';
+  }
+
+  document.querySelectorAll('[data-map-offline]').forEach(el => {
+    const mid = el.dataset.mapOffline;
+    const m = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).find(x => x.id === mid);
+    if (!m) return;
+    const ready = (m.pages || []).every(p => cachedSet.has(p.src));
+    el.hidden = !ready;
+  });
+}
+
+async function downloadAllMapsOffline(){
+  if (mapOfflineBusy) return;
+  if (!('caches' in window)) { showToast('此瀏覽器不支援離線快取'); return; }
+  if (!navigator.onLine) { showToast('目前處於離線狀態，請連上網路後再下載離線包'); return; }
+
+  mapOfflineBusy = true;
+  const btn = $('#mapOfflineBtn');
+  const txt = $('#mapOfflineTxt');
+  const bar = $('#mapOfflineBar');
+  const allUrls = getAllMapAssetUrls();
+  const cache = await caches.open(MAP_CACHE_NAME);
+  const cachedSet = await getCachedMapUrlSet();
+  const todo = allUrls.filter(u => !cachedSet.has(u));
+
+  if (!todo.length) {
+    mapOfflineBusy = false;
+    showToast('全部 24 份地圖皆已離線就緒 ✓');
+    refreshMapOfflineStatus();
+    return;
+  }
+
+  let finished = allUrls.length - todo.length;
+  let failed = 0;
+  if (btn) { btn.disabled = true; btn.textContent = `下載中 ${finished}/${allUrls.length}…`; }
+
+  const CONCURRENCY = 4;
+  let cursor = 0;
+  async function worker(){
+    while (cursor < todo.length) {
+      const url = todo[cursor++];
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (res && res.ok) await cache.put(url, res.clone());
+        else failed++;
+      } catch(_) {
+        failed++;
+      }
+      finished++;
+      const pct = Math.round(finished / allUrls.length * 100);
+      if (bar) bar.style.width = `${pct}%`;
+      if (txt) txt.textContent = `正在下載離線地圖包… ${finished} / ${allUrls.length}（${pct}%）`;
+      if (btn) btn.textContent = `下載中 ${pct}%…`;
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  mapOfflineBusy = false;
+  if (btn) btn.disabled = false;
+  await refreshMapOfflineStatus();
+  showToast(failed ? `下載完成，但有 ${failed} 張失敗，請再點一次補抓` : '✓ 全部 24 份地圖離線包下載完成！');
+}
+
+function jumpToMapsDay(dayNum){
+  state.mapDay = String(dayNum);
+  state.mapCat = 'all';
+  go('maps');
+}
+
+function renderMaps(){
+  const maps = typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : [];
+  if ($('#mapTotalCnt')) $('#mapTotalCnt').textContent = maps.length;
+  const q = ($('#mq')?.value || '').trim().toLowerCase();
+
+  const dayBase = state.mapDay === 'all' ? maps : maps.filter(m => m.days.includes(+state.mapDay));
+  const catCounts = {};
+  dayBase.forEach(m => catCounts[m.cat] = (catCounts[m.cat] || 0) + 1);
+  if (state.mapCat !== 'all' && !(catCounts[state.mapCat] > 0)) state.mapCat = 'all';
+
+  const dayOpts = [['all', '全部'], ...DAYS.map((d, i) => [String(i + 1), `D${i + 1} ${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`])];
+  $('#mapDayFilters').innerHTML = dayOpts.map(([k, l]) => `<button type="button" data-md="${k}" aria-pressed="${state.mapDay === k}">${esc(l)}</button>`).join('');
+  $('#mapDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapDay = b.dataset.md; renderMaps(); });
+  scrollActiveFilter('#mapDayFilters');
+
+  const catKeys = typeof MAP_CAT_ICONS !== 'undefined' ? Object.keys(MAP_CAT_ICONS) : [];
+  const catOpts = [
+    ['all', `全部 (${dayBase.length})`, dayBase.length],
+    ...catKeys.map(c => [c, `${MAP_CAT_ICONS[c]} ${c} (${catCounts[c] || 0})`, catCounts[c] || 0])
+  ];
+  $('#mapCatFilters').innerHTML = catOpts.map(([k, l, cnt]) => `<button type="button" data-mc="${k}" class="${cnt === 0 ? 'is-zero' : ''}" aria-pressed="${state.mapCat === k}">${esc(l)}</button>`).join('');
+  $('#mapCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapCat = b.dataset.mc; renderMaps(); });
+
+  const filtered = dayBase.filter(m => {
+    if (state.mapCat !== 'all' && m.cat !== state.mapCat) return false;
+    if (q) {
+      const hay = `${m.title} ${m.subtitle} ${m.dayLabel} ${m.cat} ${m.keywords} ${(m.tips || []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if ($('#mapCount')) $('#mapCount').textContent = `顯示 ${filtered.length} / ${maps.length} 份圖資`;
+
+  $('#mapsGrid').innerHTML = filtered.map(m => {
+    const ic = (typeof MAP_CAT_ICONS !== 'undefined' && MAP_CAT_ICONS[m.cat]) || '🗺️';
+    const pgLabel = m.pages.length > 1 ? `${m.pages.length} 頁` : '單頁';
+    return `<article class="box map-card">
+      <button type="button" class="map-thumb-btn" onclick="openMapViewer('${esc(m.id)}')" aria-label="開啟 ${esc(m.title)} 縮放檢視">
+        <img src="${esc(m.thumb)}" alt="${esc(m.title)}" loading="lazy">
+        <span class="map-offline-badge" data-map-offline="${esc(m.id)}" hidden>✓ 已離線</span>
+        <span class="map-page-badge">${pgLabel}</span>
+      </button>
+      <div class="map-card-body">
+        <div class="map-card-badges">
+          <span class="pill area">${esc(m.dayLabel)}</span>
+          <span class="pill">${ic} ${esc(m.cat)}</span>
+          ${m.tier === 1 ? '<span class="pill map-tier1">現場必備</span>' : ''}
+        </div>
+        <h3>${esc(m.title)}</h3>
+        <div class="map-sub">${esc(m.subtitle)}</div>
+        <div class="map-card-foot">
+          <button type="button" class="btn primary btn-sm" onclick="openMapViewer('${esc(m.id)}')">${uiIcon('map')}<span>縮放檢視</span></button>
+          <a class="btn btn-sm" href="${esc(m.driveUrl)}" target="_blank" rel="noopener">${uiIcon('external')}<span>Drive PDF</span></a>
+        </div>
+      </div>
+    </article>`;
+  }).join('') || '<div class="box">沒有符合篩選條件的地圖或圖表，請切換天數、分類或清除搜尋關鍵字。</div>';
+
+  refreshMapOfflineStatus();
+  requestAnimationFrame(() => syncHScrollFades($('#v-maps')));
+}
+
+$('#mapOfflineBtn')?.addEventListener('click', downloadAllMapsOffline);
+$('#toggleMqBtn')?.addEventListener('click', () => {
+  const wrap = $('#mqWrap');
+  if (!wrap) return;
+  wrap.hidden = !wrap.hidden;
+  if (!wrap.hidden) $('#mq')?.focus();
+  else { if ($('#mq')) $('#mq').value = ''; renderMaps(); }
+});
+$('#mq')?.addEventListener('input', debounce(renderMaps, 120));
+$('#pwaGoMapsBtn')?.addEventListener('click', () => {
+  closeModal('#pwaModal');
+  go('maps');
+});
 
 const hubState = { scene: 'all', q: '' };
 function renderPhraseHub(){
@@ -886,6 +1364,7 @@ const state = {
   foodDay: '0', foodTier: 'all',
   bookingStatus: 'all', bookingCat: 'all', bookingDay: 'all',
   transitCat: 'all', transitDay: '1',
+  mapDay: 'all', mapCat: 'all',
   onlyUnchecked: false
 };
 
@@ -1021,6 +1500,28 @@ function renderDay(){
     }
   }
 
+  // 今日地圖與圖表快捷列
+  const dayMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => m.days.includes(dayNum));
+  const dayMapsBar = $('#dayMapsBar');
+  if (dayMapsBar) {
+    if (dayMaps.length) {
+      dayMapsBar.innerHTML = `<div class="day-maps-bar">
+        <div class="day-maps-hd">
+          <span>🗺️ <b>今日地圖與圖表</b>（${dayMaps.length} 份）</span>
+          <button type="button" class="day-maps-all" onclick="jumpToMapsDay(${dayNum})">全部圖庫 →</button>
+        </div>
+        <div class="day-maps-chips hscroll">
+          ${dayMaps.map(m => `<button type="button" class="day-map-chip" onclick="openMapViewer('${esc(m.id)}')">
+            <span>${(typeof MAP_CAT_ICONS !== 'undefined' && MAP_CAT_ICONS[m.cat]) || '🗺️'}</span>
+            <span>${esc(m.title.replace(/（繁中）|（2026 冬季）|（八重洲南口）|（舊輕井澤／白絲瀑布）|（輕井澤↔星野）/g, ''))}</span>
+          </button>`).join('')}
+        </div>
+      </div>`;
+    } else {
+      dayMapsBar.innerHTML = '';
+    }
+  }
+
   // 時間軸
   const isToday = jstNow().date === d.date, nowMin = jstNow().min;
   let nowIdx = -1;
@@ -1042,22 +1543,63 @@ function renderDay(){
     const isNext = isToday && i === nextIdx;
     const matchedMeal = findMatchingMeal(d, p);
     const pills = [];
-    if (dayNum === 1 && p.text.includes('Skyliner 136')) pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('skyliner')">${uiIcon('route')}<span>成田 T1／京成上野動線圖</span></button>`);
-    if (dayNum === 1 && p.text.includes('MIMARU 東京 上野 NORTH')) pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('mimaru')">${uiIcon('taxi')}<span>秀給司機看（飯店）</span></button>`);
-    if (dayNum === 3 && p.text.includes('星野榆樹街小鎮') && p.text.includes('計程車')) pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('hoshino')">${uiIcon('taxi')}<span>秀給司機看（星野）</span></button>`);
-    if (dayNum === 5 && p.text.includes('119號')) pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('tokyoStation')">${uiIcon('route')}<span>東京站轉 8 號站牌動線圖</span></button>`);
+    if (dayNum === 1 && p.text.includes('成田機場第一航廈')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('narita-t1', 0)">${uiIcon('map')}<span>成田 T1 樓層圖</span></button>`);
+    if (dayNum === 1 && p.text.includes('Skyliner 136')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('skyliner')">${uiIcon('route')}<span>成田 T1／京成上野動線圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('narita-keisei')">${uiIcon('map')}<span>京成車站構內圖</span></button>`);
+    }
+    if (dayNum === 1 && p.text.includes('MIMARU 東京 上野 NORTH')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('mimaru')">${uiIcon('taxi')}<span>秀給司機看（飯店）</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('keisei-ueno')">${uiIcon('map')}<span>京成上野構內圖</span></button>`);
+    }
+    if (dayNum === 2 && p.text.includes('鶴岡八幡宮')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('kamakura-map')">${uiIcon('map')}<span>鎌倉觀光地圖</span></button>`);
+    if (dayNum === 2 && p.text.includes('江之島弁天橋')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('enoshima-map')">${uiIcon('map')}<span>江之島手繪地圖</span></button>`);
+    if (dayNum === 2 && p.text.includes('Sea Candle')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('shonan-jewel')">${uiIcon('map')}<span>湘南寶石點燈地圖</span></button>`);
+    if (dayNum === 3 && p.text.includes('王子接駁車') && p.time.includes('10:00')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-prince-shuttle')">${uiIcon('map')}<span>王子接駁車時刻表</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-prince-resort')">${uiIcon('map')}<span>王子渡假村全圖</span></button>`);
+    }
+    if (dayNum === 3 && p.text.includes('星野榆樹街小鎮') && p.text.includes('計程車')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('hoshino')">${uiIcon('taxi')}<span>秀給司機看（星野）</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('hoshino-map')">${uiIcon('map')}<span>星野區域地圖</span></button>`);
+    }
+    if (dayNum === 3 && p.text.includes('輕井澤王子購物廣場')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-outlet')">${uiIcon('map')}<span>王子 Outlet 樓層圖</span></button>`);
+    if (dayNum === 4 && (p.text.includes('Snow Park') || p.text.includes('滑雪'))) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-prince-resort')">${uiIcon('map')}<span>王子渡假村／滑雪場圖</span></button>`);
+    if (dayNum === 4 && p.text.includes('舊輕井澤')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-sightseeing')">${uiIcon('map')}<span>輕井澤觀光地圖</span></button>`);
+    if (dayNum === 5 && p.text.includes('119號')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('tokyoStation')">${uiIcon('route')}<span>東京站轉 8 號站牌動線圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('tokyo-station')">${uiIcon('map')}<span>東京站構內圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('tokyo-bus-terminal')">${uiIcon('map')}<span>8 番乘車處圖</span></button>`);
+    }
     if (dayNum === 5 && p.text.includes('Toyota 富士河口湖店')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('toyota')">${uiIcon('taxi')}<span>秀給司機看（租車站）</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
     }
-    if (dayNum === 6 && p.text.includes('大石公園')) pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
-    if (dayNum === 7 && p.text.includes('新倉山淺間公園') && p.time.includes('08:30')) pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
+    if (dayNum === 6 && p.text.includes('大石公園')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('fuji-five-lakes')">${uiIcon('map')}<span>富士五湖區域全圖</span></button>`);
+    }
+    if (dayNum === 7 && p.text.includes('新倉山淺間公園') && p.time.includes('08:30')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('arakurayama-map')">${uiIcon('map')}<span>忠靈塔＆停車場圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
+    }
+    if (dayNum === 7 && p.text.includes('忍野八海')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('oshino-hakkai-map')">${uiIcon('map')}<span>忍野八海停車場圖</span></button>`);
     if (dayNum === 8 && p.text.includes('ENEOS')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openPhraseModal(GAS_PHRASES[0])">${uiIcon('fuel')}<span>加油溝通卡（加滿普通油）</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
     }
-    if (dayNum === 8 && p.text.includes('東京晴空塔') && p.time.includes('16:30')) pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('solamachi')">${uiIcon('route')}<span>Solamachi 晴空塔樓層圖</span></button>`);
-    if (dayNum === 9 && p.text.includes('本52')) pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('kawagoeLoop')">${uiIcon('route')}<span>川越無回頭路環線圖</span></button>`);
+    if (dayNum === 8 && p.text.includes('東京晴空塔') && p.time.includes('16:30')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('solamachi')">${uiIcon('route')}<span>Solamachi 晴空塔樓層圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('solamachi-floor')">${uiIcon('map')}<span>官方樓層平面圖</span></button>`);
+    }
+    if (dayNum === 9 && p.text.includes('本52')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('kawagoeLoop')">${uiIcon('route')}<span>川越無回頭路環線圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('kawagoe-map')">${uiIcon('map')}<span>川越觀光地圖</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('kawagoe-tobu-route')">${uiIcon('map')}<span>東武巴士路線圖</span></button>`);
+    }
+    if (dayNum === 10 && p.text.includes('成田') && (p.text.includes('報到') || p.text.includes('BR197'))) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('narita-t1', 1)">${uiIcon('map')}<span>成田 T1 4F 出發／免稅圖</span></button>`);
+    }
 
     if (p.bkId) pills.push(`<button type="button" class="chip-btn" onclick="jumpToBooking(${p.bkId})">${uiIcon('ticket')}<span>訂票 #${p.bkId} →</span></button>`);
     if (p.ttIds && p.ttIds.length) p.ttIds.slice(0, 2).forEach(tid => pills.push(`<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>時刻表 #${tid} →</span></button>`));
@@ -1127,6 +1669,7 @@ function renderDay(){
       : `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/16/4410/13106/" target="_blank" rel="noopener">🌤️ 東京天氣 ↗</a>`;
 
   side += `<div class="box side-jump-box">
+    ${dayMaps.length ? `<button type="button" class="btn btn-sm" onclick="jumpToMapsDay(${dayNum})">${uiIcon('map')}<span>Day ${dayNum} 地圖與圖表（${dayMaps.length}）→</span></button>` : ''}
     ${dayTimetables.length ? `<button type="button" class="btn btn-sm" onclick="jumpToTimetableDay(${dayNum})">${uiIcon('clock')}<span>Day ${dayNum} 交通時刻表（${dayTimetables.length}）→</span></button>` : ''}
     ${dayBookings.length ? `<button type="button" class="btn btn-sm" onclick="jumpToBookingDay(${dayNum})">${uiIcon('ticket')}<span>今日相關預訂（${dayBookings.length}）→</span></button>` : ''}
     ${wxLink}
@@ -1531,6 +2074,7 @@ function renderTimetables(){
     const isPdf = /\.pdf($|\?)/i.test(t.url);
     const bk = t.bkId ? BOOKINGS.find(b => b.id === t.bkId) : null;
     const ic = TT_CAT_ICONS[t.cat] || '🚆';
+    const linkedMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => (m.ttIds || []).includes(t.id));
 
     return `<div class="box tt-card" id="tt-card-${t.id}">
       <div class="tt-card-top">
@@ -1548,6 +2092,7 @@ function renderTimetables(){
       <div class="tt-card-foot">
         <a class="btn primary btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>時刻表／官網 ↗</span></a>
         <div class="tt-card-links">
+          ${linkedMaps.slice(0, 2).map(m => `<button type="button" class="chip-btn" onclick="openMapViewer('${esc(m.id)}')">${uiIcon('map')}<span>離線原圖</span></button>`).join('')}
           ${t.days.map(dNum => `<button type="button" class="chip-btn" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
           ${bk ? `<button type="button" class="chip-btn" onclick="jumpToBooking(${bk.id})">${uiIcon('ticket')}<span>訂票 #${bk.id} →</span></button>` : ''}
         </div>
@@ -1720,6 +2265,11 @@ $('#q').addEventListener('input', debounce(e => {
     if (re.test(tTxt)) hits.push({kind:'transit', id:t.id, label:`交通時刻表 #${t.id}・${t.dayLabel}`, icon:'🚆', txt:tTxt});
     re.lastIndex=0;
   });
+  (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).forEach(m => {
+    const mTxt = `${m.title}｜${m.subtitle}（${m.keywords}）`;
+    if (re.test(mTxt)) hits.push({kind:'map', id:m.id, label:`地圖與圖表・${m.dayLabel}・${m.cat}`, icon:'🗺️', txt:`${m.title} — ${m.subtitle}`});
+    re.lastIndex=0;
+  });
   const highlight = txt => {
     let out = '', last = 0, m;
     re.lastIndex = 0;
@@ -1735,9 +2285,10 @@ $('#q').addEventListener('input', debounce(e => {
     `<button type="button" class="r" data-hit="${idx}"><small>${esc(h.label)}</small><br>${h.icon} ${highlight(h.txt)}</button>`).join('');
   $('#results').querySelectorAll('.r').forEach(b => b.onclick = () => {
     const h = hits[+b.dataset.hit];
-    $('#searchModal').classList.remove('open');
+    closeModal('#searchModal');
     if (h.kind === 'booking') jumpToBooking(h.id);
     else if (h.kind === 'transit') jumpToTimetableId(h.id);
+    else if (h.kind === 'map') openMapViewer(h.id);
     else { go('day'); selectDay(h.i); }
   });
 }, 100));

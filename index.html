@@ -45,6 +45,7 @@
 
   <div class="subtabs" id="subtabsMore" role="tablist" aria-label="實用資訊子分頁">
     <button type="button" role="tab" data-sub="packing" aria-controls="v-packing" aria-selected="true">🎒 攜帶物品</button>
+    <button type="button" role="tab" data-sub="maps" aria-controls="v-maps" aria-selected="false">🗺️ 地圖圖庫</button>
     <button type="button" role="tab" data-sub="hotel" aria-controls="v-hotel" aria-selected="false">🏨 住宿行李</button>
     <button type="button" role="tab" data-sub="info" aria-controls="v-info" aria-selected="false">🚨 緊急設定</button>
   </div>
@@ -60,6 +61,7 @@
       <div>
         <div class="dayhead" id="dayhead"></div>
         <div class="filters hscroll" id="filters" role="group" aria-label="篩選類別"></div>
+        <div id="dayMapsBar"></div>
         <div id="placeTipBar"></div>
         <ol class="timeline" id="timeline"></ol>
         <div class="daynav-bottom" id="daynavBottom"></div>
@@ -158,6 +160,31 @@
       </div>
     </div>
     <div class="pack-wrap" id="checks"></div>
+  </section>
+
+  <!-- 地圖與圖表圖庫 -->
+  <section class="view" id="v-maps" aria-label="地圖與圖表圖庫">
+    <div class="page-hero map-hero">
+      <div class="bk-hero-top">
+        <div>
+          <h2 class="bk-hero-title">🗺️ 地圖與圖表圖庫 · 共 <b id="mapTotalCnt">24</b> 份</h2>
+          <div class="bk-hero-sub"><span id="mapOfflineTxt">檢查離線地圖快取狀態…</span></div>
+        </div>
+        <div class="bk-hero-actions">
+          <button type="button" class="hero-pill-btn" id="mapOfflineBtn">📥 一鍵下載離線包</button>
+          <button type="button" class="hero-pill-btn" id="toggleMqBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜尋</span></button>
+        </div>
+      </div>
+      <div class="bk-hero-prog" aria-hidden="true"><i id="mapOfflineBar"></i></div>
+    </div>
+    <div class="searchbox" id="mqWrap" hidden>
+      <label class="sr-only" for="mq">搜尋地圖與圖表</label>
+      <input id="mq" type="search" placeholder="搜尋車站、景點、樓層、停車場、巴士…（例：東京站、晴空塔、忍野八海、西武巴士）" autocomplete="off">
+    </div>
+    <div class="filters hscroll" id="mapDayFilters" role="group" aria-label="依行程日篩選地圖"></div>
+    <div class="filters hscroll" id="mapCatFilters" role="group" aria-label="依分類篩選地圖"></div>
+    <div class="map-count-row"><span class="filter-count" id="mapCount"></span></div>
+    <div class="maps-grid" id="mapsGrid"></div>
   </section>
 
   <!-- 緊急與設定 -->
@@ -311,6 +338,43 @@
   </div>
 </div>
 
+<!-- 🗺️ 互動縮放地圖／圖表檢視器 Modal（支援雙指縮放、雙擊放大、單手按鈕與語意頁籤） -->
+<div class="modal-backdrop mv-backdrop" id="mapViewerModal" role="dialog" aria-modal="true" aria-labelledby="mvTitle">
+  <div class="mv-card">
+    <div class="mv-hd">
+      <div class="mv-hd-info">
+        <h3 id="mvTitle"></h3>
+        <div class="mv-sub" id="mvSub"></div>
+      </div>
+      <div class="mv-hd-actions">
+        <a class="mv-drive-btn" id="mvDriveLink" href="#" target="_blank" rel="noopener" title="開啟 Google Drive 原始 PDF"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M20 14v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V5.5A1.5 1.5 0 0 1 5.5 4H10"/></svg></span><span>原檔 PDF</span></a>
+        <button type="button" class="modal-close" id="closeMapViewerBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
+      </div>
+    </div>
+    <div class="mv-summary-wrap" id="mvSummaryWrap" hidden>
+      <button type="button" class="mv-summary-toggle" id="mvSummaryToggle" aria-expanded="false">
+        <span id="mvSummaryLabel">📌 本團重點提示與動線摘要</span>
+        <span class="mv-chev" aria-hidden="true">▼</span>
+      </button>
+      <div class="mv-summary-body" id="mvSummaryBody" hidden></div>
+    </div>
+    <div class="mv-tabs hscroll" id="mvTabs" role="tablist" aria-label="地圖頁籤" hidden></div>
+    <div class="mv-stage" id="mvStage" tabindex="0" aria-label="可縮放地圖檢視區（雙擊或使用下方按鈕縮放）">
+      <div class="mv-loading" id="mvLoading">載入地圖中…</div>
+      <img class="mv-img" id="mvImg" alt="" draggable="false">
+      <div class="mv-hint" id="mvHint">雙指縮放・雙擊放大・拖曳移動</div>
+    </div>
+    <div class="mv-controls" id="mvControls" role="toolbar" aria-label="地圖縮放與瀏覽控制">
+      <button type="button" class="mv-ctrl-btn" id="mvPrevBtn" aria-label="上一頁" hidden>◀</button>
+      <button type="button" class="mv-ctrl-btn" id="mvZoomOutBtn" aria-label="縮小">−</button>
+      <button type="button" class="mv-ctrl-btn mv-zoom-reset" id="mvZoomResetBtn" aria-label="重設縮放比例">100%</button>
+      <button type="button" class="mv-ctrl-btn" id="mvZoomInBtn" aria-label="放大">＋</button>
+      <button type="button" class="mv-ctrl-btn" id="mvNextBtn" aria-label="下一頁" hidden>▶</button>
+      <button type="button" class="mv-ctrl-btn mv-dim-btn" id="mvDimBtn" aria-pressed="false" aria-label="切換護眼降亮模式" title="夜間／暗色模式降亮護眼">🌙</button>
+    </div>
+  </div>
+</div>
+
 <!-- 站內通用互動確認／選擇／成員管理彈窗（取代原生 confirm / prompt / alert） -->
 <div class="modal-backdrop sheet-wrap" id="dialogModal" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
   <div class="modal-card sheet-card dialog-card">
@@ -352,6 +416,7 @@
         </ol>
       </div>
       <div class="pwa-status" id="pwaSwStatus">正在檢查離線快取狀態…</div>
+      <button type="button" class="btn primary pwa-ok-btn" id="pwaGoMapsBtn" style="margin-bottom:.45rem">🗺️ 前往下載 24 份離線地圖包</button>
       <button type="button" class="btn pwa-ok-btn" id="pwaOkBtn">我知道了</button>
     </div>
   </div>
@@ -362,6 +427,7 @@
 
 <script src="data/trip-data.js"></script>
 <script src="data/places.js"></script>
+<script src="data/maps-data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

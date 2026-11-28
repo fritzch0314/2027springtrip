@@ -1,4 +1,5 @@
-const CACHE_NAME = 'kanto-trip-2027-v59';
+const CACHE_NAME = 'kanto-trip-2027-v60';
+const MAP_CACHE = 'kanto-trip-maps-v1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,6 +7,7 @@ const CORE_ASSETS = [
   './app.js',
   './data/trip-data.js',
   './data/places.js',
+  './data/maps-data.js',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -31,7 +33,7 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
       Promise.all(
-        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+        keys.filter(key => key !== CACHE_NAME && key !== MAP_CACHE).map(key => caches.delete(key))
       )
     ).then(() => self.clients.claim())
   );
@@ -49,6 +51,22 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Map WebP assets: Cache-first in dedicated MAP_CACHE (auto-caches on view, persists across app updates)
+  if (/\/assets\/maps\/.+\.(webp|png|jpg|jpeg)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(MAP_CACHE).then(cache =>
+        cache.match(req).then(cached => {
+          if (cached) return cached;
+          return fetch(req).then(res => {
+            if (res && res.status === 200) cache.put(req, res.clone());
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   // HTML / CSS / JS / Manifest: Network-first bypassing stale HTTP cache, with offline cache fallback
   const isCode = req.mode === 'navigate' || /\.(html|css|js|json)$/i.test(url.pathname) || url.pathname.endsWith('/');
