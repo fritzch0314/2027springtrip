@@ -26,9 +26,10 @@ const PHRASES = [
 
 const HOTEL_PHRASES = [
   {zh:'我們要辦理入住／寄放行李，共 6 位（大人 4 位、小學生 2 位）', ja:'チェックイン（または荷物預け）をお願いします。大人4名、小学生2名です。', ro:'Chekku-in (mata wa nimotsu azuke) wo onegaishimasu. Otona 4-mei, shougakusei 2-mei desu.'},
-  {zh:'我想寄放今天入住的行李，並把這件大行李用宅急便寄到河口湖的飯店（指定 2/5 送達）', ja:'本日宿泊の荷物を預けて、こちらの荷物を宅急便で河口湖のホテルへ送りたいです（2月5日着希望）。', ro:'Honjitsu shukuhaku no nimotsu wo azukete, kochira no nimotsu wo takkyuubin de Kawaguchiko no hoteru e okuritai desu (2-gatsu 5-ka chaku kibou).'},
-  {zh:'請問明後兩晚的「河口湖冬花火」飯店有免費接駁車可以預約嗎？', ja:'明日と明後日の「河口湖冬花火」について、ホテルの無料送迎バスの予約はありますか？', ro:'Ashita to asatte no Kawaguchiko Fuyu Hanabi ni tsuite, hoteru no muryou sougei basu no yoyaku wa arimasu ka?'},
-  {zh:'請幫我們叫計程車到星野榆樹街小鎮（ハルニレテラス）', ja:'ハルニレテラスまでタクシーを呼んでいただけますか？', ro:'Harunire Terasu made takushii wo yonde itadakemasu ka?'},
+  {zh:'我想把大行李用黑貓宅急便寄到河口湖的 Fuji View Hotel（指定 2/5 送達）', ja:'こちらのスーツケースをヤマト宅急便で河口湖の富士ビューホテルへ送りたいです（2月5日着指定）。', ro:'Kochira no suutsukeesu wo Yamato Takkyuubin de Kawaguchiko no Fuji Byuu Hoteru e okuritai desu (2-gatsu 5-ka chaku shitei).'},
+  {zh:'我想把大行李用黑貓宅急便寄到上野的 &Here TOKYO UENO（指定 2/8 送達）', ja:'こちらのスーツケースをヤマト宅急便で東京の「&Here TOKYO UENO」へ送りたいです（2月8日着指定）。', ro:'Kochira no suutsukeesu wo Yamato Takkyuubin de Toukyou no &Here TOKYO UENO e okuritai desu (2-gatsu 8-ka chaku shitei).'},
+  {zh:'請問週末的「河口湖冬花火」飯店有免費接駁車可以預約嗎？', ja:'週末の「河口湖冬花火」について、ホテルの無料送迎バスの予約はありますか？', ro:'Shuumatsu no Kawaguchiko Fuyu Hanabi ni tsuite, hoteru no muryou sougei basu no yoyaku wa arimasu ka?'},
+  {zh:'請幫我們叫 2 台計程車到舊輕井澤銀座通（我們共 6 位）', ja:'旧軽井沢銀座通りまでタクシーを2台呼んでいただけますか？（6名です）', ro:'Kyuu-Karuizawa Ginza-doori made takushii wo 2-dai yonde itadakemasu ka? (6-mei desu)'},
   {zh:'不好意思，可以多給我們毛巾／枕頭嗎？', ja:'すみません、タオル（枕）を追加でいただけますか？', ro:'Sumimasen, taoru (makura) wo tsuika de itadakemasu ka?'},
   {zh:'請問早餐時間與退房時間是幾點？', ja:'朝食の時間とチェックアウトは何時ですか？', ro:'Choushoku no jikan to chekku-auto wa nanji desu ka?'},
   {zh:'我們要退房，退房後可以先寄放行李嗎？', ja:'チェックアウトをお願いします。荷物を預かっていただけますか？', ro:'Chekku-auto wo onegaishimasu. Nimotsu wo azukatte itadakemasu ka?'}
@@ -50,8 +51,9 @@ const TRANSIT_PHRASES = [
 
 const DRIVE_PHRASES = [
   ...GAS_PHRASES,
-  {zh:'我有預約租車，這是護照、駕照與日文譯本', ja:'レンタカーを予約しています。パスポートと免許証・翻訳文です。', ro:'Rentakaa wo yoyaku shite imasu. Pasupooto to menkyoshou / honyakubun desu.'},
-  {zh:'請確認這台車已配備雪胎（スタッドレス）與 ETC 卡', ja:'スタッドレスタイヤとETCカードが付いていますか？', ro:'Sutaddoresu taiya to ETC kaado ga tsuite imasu ka?'},
+  {zh:'【成田海關用】因日本租車需要，請幫我在護照上蓋登陸許可印章', ja:'レンタカー利用のため、パスポートに上陸許可の証印をお願いします。', ro:'Rentakaa riyou no tame, pasupooto ni jouriku kyoka no shouin wo onegaishimasu.'},
+  {zh:'我有預約租車（預約號 99955308100），這是護照、駕照與日文譯本', ja:'レンタカーを予約しています（予約番号 99955308100）。パスポートと免許証・翻訳文です。', ro:'Rentakaa wo yoyaku shite imasu (yoyaku bangou 99955308100). Pasupooto to menkyoshou / honyakubun desu.'},
+  {zh:'請確認這台 W3 車已配備雪胎（スタッドレス）與 ETC 卡', ja:'スタッドレスタイヤとETCカードが付いていますか？', ro:'Sutaddoresu taiya to ETC kaado ga tsuite imasu ka?'},
   {zh:'請問這台車是加普通汽油（Regular）嗎？油箱蓋怎麼開？', ja:'燃料はレギュラーですか？給油口の開け方を教えてください。', ro:'Nenryou wa regyuraa desu ka? Kyuuyukou no akekata wo oshiete kudasai.'},
   {zh:'不好意思，停車場繳費機不會操作，可以幫忙嗎？', ja:'すみません、駐車場の精算機の使い方が分かりません。手伝っていただけますか？', ro:'Sumimasen, chuushajou no seisanki no tsukaikata ga wakarimasen. Tetsudatte itadakemasu ka?'}
 ];
@@ -86,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v62',
+  version: 'v63',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -791,20 +793,20 @@ const GUIDE_MODALS = {
     title: '🚗 河口湖自駕車機導航速查（電話／MapCode）',
     html: () => {
       const spots = [
-        ['Day 5・8', 'Toyota 富士河口湖店（取／還車）', '0555-72-1100', '船津4059-1｜營業 08:00–19:00', 'トヨタレンタカー 富士河口湖店'],
+        ['Day 5・8', 'Toyota 富士河口湖店（取／還車）', '0555-72-1100', '船津4657｜#99955308100｜W3 八人座含雪胎｜營業 08:00–19:00', 'トヨタレンタカー 富士河口湖店'],
         ['Day 5–8', 'Fuji View Hotel（連住 3 晚）', '0555-83-2211', '勝山511｜免費停車場', '富士ビューホテル 河口湖'],
         ['Day 6', '大石公園（河口湖自然生活館）', '0555-76-8230', 'MapCode：59 089 357｜免費停車', '大石公園 河口湖'],
         ['Day 6', '富士山景觀纜車（天上山公園）', '0555-72-0363', '停縣營免費船津浜停車場（遊覽船 0555-72-0029）', '富士山パノラマロープウェイ'],
         ['Day 6', '旅之站 kawaguchiko base', '0555-72-9955', '河口521-4｜大型免費停車場', '旅の駅 kawaguchiko base'],
         ['Day 6', '河口湖音樂盒之森美術館', '0555-20-4111', '河口3077-20｜免費停車場 300 席', '河口湖音楽と森の美術館'],
         ['Day 7', '新倉山淺間公園（忠靈塔）', '0555-21-1000', '富士吉田市浅間2-4-1｜早到車位多', '新倉山浅間公園 駐車場'],
-        ['Day 7', '忍野八海（大林／オサダ停車場）', '0555-84-2535', '大林大型停車 100 席（備用：オサダ 0555-84-2297）', '忍野八海 駐車場'],
         ['Day 7', '西湖療癒之里根場', '0555-20-4677', '西湖根場2710｜免費停車場', '西湖いやしの里根場'],
         ['Day 7', '西湖野鳥之森公園（樹冰祭）', '0555-82-2160', '西湖2068｜冬季留意結冰路面', '西湖野鳥の森公園'],
+        ['Day 7', '平浜／船津浜駐車場（河口湖冬花火）', '0555-72-3168', '船津浜4037-1｜19:00 前停妥車內賞花火', '平浜駐車場 河口湖'],
         ['Day 8', 'ENEOS セルフ富士河口湖SS（加油）', '0555-72-2071', '06:00–24:00（備用：セルフRESO 0555-72-0084）', 'ENEOS セルフ富士河口湖SS']
       ];
       return `
-        <div class="vg-note" style="margin-top:0;margin-bottom:.6rem">💡 <b>日本車機導航秘訣：</b>在車機選「<b>電話番号検索</b>」直接輸入下方電話最準確！冬季清晨河口湖大橋與山區易結黑冰，請確認已加選雪胎（スタッドレスタイヤ）。</div>
+        <div class="vg-note" style="margin-top:0;margin-bottom:.6rem">💡 <b>日本車機導航秘訣：</b>在車機選「<b>電話番号検索</b>」直接輸入下方電話最準確！已預約 W3 八人座含雪胎（#99955308100），冬季清晨河口湖大橋與山區易結黑冰，行車仍請放慢車速。</div>
         <div class="navi-grid">
           ${spots.map(([dy, name, tel, note, q]) => `<div class="navi-card">
             <div class="navi-card-top">
@@ -1559,13 +1561,15 @@ function renderDay(){
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-prince-shuttle')">${uiIcon('map')}<span>王子接駁車時刻表</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-prince-resort')">${uiIcon('map')}<span>王子渡假村全圖</span></button>`);
     }
-    if (dayNum === 3 && p.text.includes('星野榆樹街小鎮') && p.text.includes('計程車')) {
-      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('hoshino')">${uiIcon('taxi')}<span>秀給司機看（星野）</span></button>`);
+    if (dayNum === 3 && p.text.includes('星野榆樹街小鎮')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('hoshino-map')">${uiIcon('map')}<span>星野區域地圖</span></button>`);
     }
     if (dayNum === 3 && p.text.includes('輕井澤王子購物廣場')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-outlet')">${uiIcon('map')}<span>王子 Outlet 樓層圖</span></button>`);
     if (dayNum === 4 && (p.text.includes('Snow Park') || p.text.includes('滑雪'))) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-prince-resort')">${uiIcon('map')}<span>王子渡假村／滑雪場圖</span></button>`);
-    if (dayNum === 4 && p.text.includes('舊輕井澤')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-sightseeing')">${uiIcon('map')}<span>輕井澤觀光地圖</span></button>`);
+    if (dayNum === 4 && p.text.includes('舊輕井澤')) {
+      if (p.text.includes('計程車')) pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('kyukaruizawa')">${uiIcon('taxi')}<span>秀給司機看（舊輕井澤）</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-sightseeing')">${uiIcon('map')}<span>輕井澤觀光地圖</span></button>`);
+    }
     if (dayNum === 5 && p.text.includes('119號')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('tokyoStation')">${uiIcon('route')}<span>東京站轉 8 號站牌動線圖</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('tokyo-station')">${uiIcon('map')}<span>東京站構內圖</span></button>`);
@@ -1871,7 +1875,7 @@ function renderBookings(){
   statusBase.forEach(b => bkCatCounts[b.cat] = (bkCatCounts[b.cat] || 0) + 1);
   if (state.bookingCat !== 'all' && !(bkCatCounts[state.bookingCat] > 0)) state.bookingCat = 'all';
 
-  const cats = ['all', '鐵道車票', '高速巴士', '交通／租車', '景點門票', '餐飲預約'];
+  const cats = ['all', '鐵道車票', '高速巴士', '交通／租車', '交通／包車', '景點門票', '餐飲預約'];
   $('#bookingCatFilters').innerHTML = cats.map(c => {
     const cnt = c === 'all' ? statusBase.length : (bkCatCounts[c] || 0);
     const lbl = c === 'all' ? `全部類別 (${cnt})` : `${c} (${cnt})`;
@@ -2319,11 +2323,12 @@ function renderHotels(){
     <div class="box luggage-card">
       <h3>🧳 全程大行李寄送 ＆ 寄放關鍵動線總整理</h3>
       <ul>
-        <li><b>Day 1（2/1）抵達上野：</b>京成上野站步行至 MIMARU 東京 上野 NORTH 約 15 分鐘，推大行李可分搭 2 台計程車（車程約 5 分鐘，約 ¥800／台）。</li>
-        <li><b>Day 2（2/2）第 2 晚分裝行李：</b>提前整理大行李，分為<b>「輕井澤 2 晚使用」</b>及<b>「明日寄送至河口湖旅館」</b>2 類。</li>
-        <li><b>Day 3（2/3）10:00–10:35【極重要！西館寄放＋黑貓宅急便寄河口湖】：</b>09:43 抵輕井澤站後，於南口 (B-1) 搭 10:00 王子接駁車（棕線）至<b>【輕井澤王子大飯店 西館 (B-12M)】</b>，於櫃檯寄放當日行李，並順便交寄黑貓宅急便大行李往<b>【Fuji View Hotel】</b>（指定 2/5 送達），隨後 10:35 直接由西館搭計程車前往星野榆樹街！（若上午有未寄出之黑貓大行李，可於 15:30 回西館 Check-in 時補寄）。</li>
-        <li><b>Day 5（2/5）東京站八重洲南口轉乘：</b>因大行李已先寄往河口湖，全家輕裝由北陸新幹線（20–23 號月台）走<b>「八重洲南口改札」</b>出站，正前方即為 1F 屋外 JR 高速巴士總站（搭 11:10 富士急高速巴士 119 號）。</li>
-        <li><b>Day 8（2/8）08:15 河口湖還車動線：</b>先開車送家人與大行李至<b>【河口湖站】</b>候車，駕駛再開往「ENEOS セルフ富士河口湖SS」加滿油，08:45 於 Toyota 富士河口湖店還車後，輕裝步行約 7 分鐘回車站會合搭 09:30 高速巴士 8 號。</li>
+        <li><b>Day 1（2/1）抵達上野：</b>京成上野站步行至 MIMARU 東京 上野 NORTH 約 15 分鐘，推大行李建議分搭 2 台計程車（約 5 分鐘，約 ¥800／台）。⚠️ 駕駛若走成田機場自動化閘門，務必找審查官<b>補蓋「登陸許可印章」</b>（無印章 Toyota 拒租）。</li>
+        <li><b>Day 2（2/2 晚）【第一段黑貓寄送】：</b>於 <b>MIMARU 東京 上野 NORTH</b> 櫃檯交寄河口湖大行李直送<b>【Fuji View Hotel】</b>（指定 <b>2/5</b> 送達），全家只留 2 晚輕裝上 Day 3 舒適 10 座包車。</li>
+        <li><b>Day 3（2/3）包車直赴輕井澤：</b>08:30 KKday 舒適 10 座包車（<code>26KK222674165</code>）輕裝由 MIMARU 出發，免轉乘直達輕井澤各點，15:30–16:00 直達王子西館 Check-in。</li>
+        <li><b>Day 5（2/5）東京站轉高速巴士：</b>因大行李已直寄河口湖，全家輕裝搭北陸新幹線至東京站，走<b>「八重洲南口改札」</b>出站至 8 號乘車處搭 11:10 富士急巴士 119 號（⚠️ 行動電源嚴禁放車底行李箱託運，一律隨身）。</li>
+        <li><b>Day 7（2/7 早）【第二段黑貓寄送】：</b>早餐前後於 <b>Fuji View Hotel</b> 櫃檯交寄大行李直送<b>【&amp;Here TOKYO UENO】</b>（指定 <b>2/8</b> 送達），Day 8 輕裝搭高速巴士返東京。</li>
+        <li><b>Day 8（2/8）08:15 河口湖還車動線：</b>先開車送家人與隨身行李至<b>【河口湖站】</b>候車，駕駛開往「ENEOS セルフ富士河口湖SS」加滿油，08:45 於 Toyota 富士河口湖店（<b>船津4657</b>）還車後步行 7 分鐘回車站會合搭 09:30 高速巴士 8 號（若仍有大行李，抵東京站日本橋口直接分搭 2 台計程車至 &amp;Here）。</li>
       </ul>
     </div>`;
 
