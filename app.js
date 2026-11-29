@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v64',
+  version: 'v65',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -806,7 +806,7 @@ const GUIDE_MODALS = {
         ['Day 8', 'ENEOS セルフ富士河口湖SS（加油）', '0555-72-2071', '06:00–24:00（備用：セルフRESO 0555-72-0084）', 'ENEOS セルフ富士河口湖SS']
       ];
       return `
-        <div class="vg-note" style="margin-top:0;margin-bottom:.6rem">💡 <b>日本車機導航秘訣：</b>在車機選「<b>電話番号検索</b>」直接輸入下方電話最準確！已預約 W3 八人座含雪胎（#99955308100），冬季清晨河口湖大橋與山區易結黑冰，行車仍請放慢車速。</div>
+        <div class="vg-note" style="margin-top:0;margin-bottom:.6rem">💡 車機選「<b>電話番号検索</b>」輸入電話最準；已訂 W3 雪胎（#99955308100），清晨過橋與山區仍留意黑冰。</div>
         <div class="navi-grid">
           ${spots.map(([dy, name, tel, note, q]) => `<div class="navi-card">
             <div class="navi-card-top">
@@ -2321,14 +2321,14 @@ function renderHotels(){
 
   const luggageCard = `
     <div class="box luggage-card">
-      <h3>🧳 全程大行李寄送 ＆ 寄放關鍵動線總整理</h3>
+      <h3>🧳 大行李寄送與轉乘動線</h3>
       <ul>
-        <li><b>Day 1（2/1）抵達上野：</b>京成上野站步行至 MIMARU 東京 上野 NORTH 約 15 分鐘，推大行李建議分搭 2 台計程車（約 5 分鐘，約 ¥800／台）。⚠️ 駕駛若走成田機場自動化閘門，務必找審查官<b>補蓋「登陸許可印章」</b>（無印章 Toyota 拒租）。</li>
-        <li><b>Day 2（2/2 晚）【第一段黑貓寄送】：</b>於 <b>MIMARU 東京 上野 NORTH</b> 櫃檯交寄河口湖大行李直送<b>【Fuji View Hotel】</b>（指定 <b>2/5</b> 送達），全家只留 2 晚輕裝上 Day 3 舒適 10 座包車。</li>
-        <li><b>Day 3（2/3）包車直赴輕井澤：</b>08:30 KKday 舒適 10 座包車（<code>26KK222674165</code>）輕裝由 MIMARU 出發，免轉乘直達輕井澤各點，15:30–16:00 直達王子西館 Check-in。</li>
-        <li><b>Day 5（2/5）東京站轉高速巴士：</b>因大行李已直寄河口湖，全家輕裝搭北陸新幹線至東京站，走<b>「八重洲南口改札」</b>出站至 8 號乘車處搭 11:10 富士急巴士 119 號（⚠️ 行動電源嚴禁放車底行李箱託運，一律隨身）。</li>
-        <li><b>Day 7（2/7 早）【第二段黑貓寄送】：</b>早餐前後於 <b>Fuji View Hotel</b> 櫃檯交寄大行李直送<b>【&amp;Here TOKYO UENO】</b>（指定 <b>2/8</b> 送達），Day 8 輕裝搭高速巴士返東京。</li>
-        <li><b>Day 8（2/8）08:15 河口湖還車動線：</b>先開車送家人與隨身行李至<b>【河口湖站】</b>候車，駕駛開往「ENEOS セルフ富士河口湖SS」加滿油，08:45 於 Toyota 富士河口湖店（<b>船津4657</b>）還車後步行 7 分鐘回車站會合搭 09:30 高速巴士 8 號（若仍有大行李，抵東京站日本橋口直接分搭 2 台計程車至 &amp;Here）。</li>
+        <li><b>Day 1（2/1）</b>：京成上野「池の端口」分搭 2 台計程車至 MIMARU（約 5 分，¥800／台）。</li>
+        <li><b>Day 2 晚（2/2）第一段黑貓</b>：MIMARU 櫃檯寄大行李直送 <b>Fuji View Hotel</b>（指定 2/5），只留 2 晚輕裝。</li>
+        <li><b>Day 3（2/3）</b>：08:30 舒適 10 座包車（<code>#26KK222674165</code>）輕裝直赴輕井澤、15:30–16:00 西館 Check-in。</li>
+        <li><b>Day 5（2/5）</b>：輕裝搭新幹線＋東京站八重洲南口 8 番富士急巴士 119 號（行動電源一律隨身）。</li>
+        <li><b>Day 7 早（2/7）第二段黑貓</b>：Fuji View 櫃檯寄大行李直送 <b>&amp;Here TOKYO UENO</b>（指定 2/8）。</li>
+        <li><b>Day 8（2/8）</b>：08:15 送家人至河口湖站 → 駕駛 ENEOS 加油、08:45 Toyota（船津4657）還車步行 7 分會合（若有大行李，東京站日本橋口搭 2 台計程車至 &amp;Here）。</li>
       </ul>
     </div>`;
 
