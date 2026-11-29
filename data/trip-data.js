@@ -706,6 +706,10 @@ const TAXI_SPOTS = {
   ...Object.fromEntries(HOTELS.map(h => [h.key, {zh:h.name, ja:h.jaName, addr:h.address, tel:h.tel}])),
   hoshino: {zh:'星野榆樹街小鎮', ja:'ハルニレテラス（星野エリア）', addr:'〒389-0194 長野県北佐久郡軽井沢町星野', tel:'050-3537-3553'},
   kyukaruizawa: {zh:'舊輕井澤銀座通', ja:'旧軽井沢銀座通り', addr:'〒389-0102 長野県北佐久郡軽井沢町旧軽井沢', tel:''},
+  karuizawaOutlet: {zh:'輕井澤王子購物廣場', ja:'軽井沢・プリンスショッピングプラザ', addr:'〒389-0102 長野県北佐久郡軽井沢町軽井沢', tel:'0267-42-5211'},
+  kawagoeHikawa: {zh:'川越冰川神社', ja:'川越氷川神社', addr:'〒350-0052 埼玉県川越市宮下町2-11-3', tel:'049-224-0589'},
+  kawagoeKitain: {zh:'川越大師 喜多院', ja:'川越大師 喜多院', addr:'〒350-0036 埼玉県川越市小仙波町1-20-1', tel:'049-222-0859'},
+  kawagoeStation: {zh:'川越站（東口計程車乘車處）', ja:'川越駅（東口タクシー乗り場）', addr:'〒350-1122 埼玉県川越市脇田町', tel:''},
   toyota: {zh:'Toyota 租車 富士河口湖店', ja:'トヨタレンタカー 富士河口湖店', addr:'〒401-0301 山梨県南都留郡富士河口湖町船津4657', tel:'0555-72-1100'}
 };
 

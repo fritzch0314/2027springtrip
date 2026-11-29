@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v65',
+  version: 'v66',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -708,8 +708,19 @@ function openTaxiModal(key){
   $('#taxiJa').textContent = t.ja;
   $('#taxiZh').textContent = t.zh;
   $('#taxiAddr').textContent = t.addr;
-  $('#taxiTel').textContent = '📞 TEL: ' + t.tel;
-  $('#taxiTel').href = 'tel:' + t.tel;
+  const telEl = $('#taxiTel');
+  const tipEl = $('#taxiModal .taxi-tip');
+  if (t.tel) {
+    telEl.style.display = '';
+    telEl.textContent = '📞 TEL: ' + t.tel;
+    telEl.href = 'tel:' + t.tel;
+    if (tipEl) tipEl.style.display = '';
+  } else {
+    telEl.style.display = 'none';
+    telEl.textContent = '';
+    telEl.removeAttribute('href');
+    if (tipEl) tipEl.style.display = 'none';
+  }
   openModal('#taxiModal');
 }
 bindModal('#taxiModal', '#closeTaxiBtn');
@@ -1570,6 +1581,9 @@ function renderDay(){
       if (p.text.includes('計程車')) pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('kyukaruizawa')">${uiIcon('taxi')}<span>秀給司機看（舊輕井澤）</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('karuizawa-sightseeing')">${uiIcon('map')}<span>輕井澤觀光地圖</span></button>`);
     }
+    if (dayNum === 4 && p.text.includes('輕井澤王子購物廣場') && p.text.includes('計程車')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('karuizawaOutlet')">${uiIcon('taxi')}<span>秀給司機看（Outlet）</span></button>`);
+    }
     if (dayNum === 5 && p.text.includes('119號')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('tokyoStation')">${uiIcon('route')}<span>東京站轉 8 號站牌動線圖</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('tokyo-station')">${uiIcon('map')}<span>東京站構內圖</span></button>`);
@@ -1588,6 +1602,9 @@ function renderDay(){
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
     }
     if (dayNum === 7 && p.text.includes('忍野八海')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('oshino-hakkai-map')">${uiIcon('map')}<span>忍野八海停車場圖</span></button>`);
+    if (dayNum === 8 && p.text.includes('計程車') && p.text.includes('&Here')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('andhere')">${uiIcon('taxi')}<span>秀給司機看（&amp;Here）</span></button>`);
+    }
     if (dayNum === 8 && p.text.includes('ENEOS')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openPhraseModal(GAS_PHRASES[0])">${uiIcon('fuel')}<span>加油溝通卡（加滿普通油）</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
@@ -1596,10 +1613,14 @@ function renderDay(){
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('solamachi')">${uiIcon('route')}<span>Solamachi 晴空塔樓層圖</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('solamachi-floor')">${uiIcon('map')}<span>官方樓層平面圖</span></button>`);
     }
-    if (dayNum === 9 && p.text.includes('本52')) {
+    if (dayNum === 9 && p.text.includes('川越冰川神社') && p.text.includes('計程車')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('kawagoeHikawa')">${uiIcon('taxi')}<span>秀給司機看（冰川神社）</span></button>`);
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('kawagoeKitain')">${uiIcon('taxi')}<span>秀給司機看（喜多院）</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('kawagoeLoop')">${uiIcon('route')}<span>川越無回頭路環線圖</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('kawagoe-map')">${uiIcon('map')}<span>川越觀光地圖</span></button>`);
-      pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('kawagoe-tobu-route')">${uiIcon('map')}<span>東武巴士路線圖</span></button>`);
+    }
+    if (dayNum === 9 && p.text.includes('計程車') && p.text.includes('川越站')) {
+      pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('kawagoeStation')">${uiIcon('taxi')}<span>秀給司機看（川越站）</span></button>`);
     }
     if (dayNum === 10 && p.text.includes('成田') && (p.text.includes('報到') || p.text.includes('BR197'))) {
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('narita-t1', 1)">${uiIcon('map')}<span>成田 T1 4F 出發／免稅圖</span></button>`);
