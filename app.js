@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v66',
+  version: 'v67',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -1195,14 +1195,10 @@ async function downloadAllMapsOffline(){
   const allUrls = getAllMapAssetUrls();
   const cache = await caches.open(MAP_CACHE_NAME);
   const cachedSet = await getCachedMapUrlSet();
-  const todo = allUrls.filter(u => !cachedSet.has(u));
-
-  if (!todo.length) {
-    mapOfflineBusy = false;
-    showToast('全部 24 份地圖皆已離線就緒 ✓');
-    refreshMapOfflineStatus();
-    return;
-  }
+  const missing = allUrls.filter(u => !cachedSet.has(u));
+  // Everything already cached → "check for updates": re-fetch all so regenerated maps replace stale copies
+  const isRefresh = !missing.length;
+  const todo = isRefresh ? allUrls : missing;
 
   let finished = allUrls.length - todo.length;
   let failed = 0;
@@ -1231,7 +1227,7 @@ async function downloadAllMapsOffline(){
   mapOfflineBusy = false;
   if (btn) btn.disabled = false;
   await refreshMapOfflineStatus();
-  showToast(failed ? `下載完成，但有 ${failed} 張失敗，請再點一次補抓` : '✓ 全部 24 份地圖離線包下載完成！');
+  showToast(failed ? `下載完成，但有 ${failed} 張失敗，請再點一次補抓` : (isRefresh ? '✓ 已檢查並更新全部 24 份離線地圖' : '✓ 全部 24 份地圖離線包下載完成！'));
 }
 
 function jumpToMapsDay(dayNum){
@@ -3087,11 +3083,13 @@ function renderInfo(){
     }
   };
   $('#refreshCacheBtn').onclick = async () => {
+    if (!navigator.onLine) { showToast('目前處於離線狀態，請連上網路後再更新（離線快取已保留）'); return; }
     showToast('🔄 正在清除舊快取並載入最新版本…');
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
-        await Promise.all(keys.map(k => caches.delete(k)));
+        // Keep the offline map pack; it is versioned separately and refreshed from the maps tab
+        await Promise.all(keys.filter(k => k !== MAP_CACHE_NAME).map(k => caches.delete(k)));
       }
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration();
@@ -3173,7 +3171,10 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
-      updateSwUI(`✅ 已完成全站離線快取（${APP_VERSION}，無網路也能完整瀏覽）`);
+      updateSwUI('⏳ 正在建立離線快取…');
+      navigator.serviceWorker.ready.then(() => {
+        updateSwUI(`✅ 已完成行程離線快取（${APP_VERSION}）· 地圖需至地圖頁另行下載離線包`);
+      });
       reg.update().catch(() => {});
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') reg.update().catch(() => {});
