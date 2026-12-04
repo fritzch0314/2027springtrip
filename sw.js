@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanto-trip-2027-v66';
+const CACHE_NAME = 'kanto-trip-2027-v67';
 const MAP_CACHE = 'kanto-trip-maps-v1';
 const CORE_ASSETS = [
   './',
@@ -21,7 +21,8 @@ self.addEventListener('install', event => {
       .then(cache => Promise.all(
         CORE_ASSETS.map(url =>
           fetch(new Request(url, { cache: 'reload' })).then(res => {
-            if (res && res.status === 200) return cache.put(url, res);
+            if (!res || !res.ok) throw new Error('precache failed: ' + url);
+            return cache.put(url, res);
           })
         )
       ))
@@ -57,11 +58,12 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       caches.open(MAP_CACHE).then(cache =>
         cache.match(req).then(cached => {
-          if (cached) return cached;
+          // 'no-cache' / 'reload' requests (offline-pack refresh) bypass the cached copy to pick up regenerated maps
+          if (cached && req.cache !== 'no-cache' && req.cache !== 'reload') return cached;
           return fetch(req).then(res => {
-            if (res && res.status === 200) cache.put(req, res.clone());
+            if (res && res.status === 200) event.waitUntil(cache.put(req, res.clone()));
             return res;
-          });
+          }).catch(err => cached || Promise.reject(err));
         })
       )
     );
@@ -71,19 +73,33 @@ self.addEventListener('fetch', event => {
   // HTML / CSS / JS / Manifest: Network-first bypassing stale HTTP cache, with offline cache fallback
   const isCode = req.mode === 'navigate' || /\.(html|css|js|json)$/i.test(url.pathname) || url.pathname.endsWith('/');
   if (isCode) {
-    event.respondWith(
-      fetch(req, { cache: 'no-cache' })
-        .then(res => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            const cacheKey = req.mode === 'navigate' ? './index.html' : url.pathname;
-            caches.open(CACHE_NAME).then(cache => cache.put(cacheKey, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req.mode === 'navigate' ? './index.html' : url.pathname)
-          .then(r => r || caches.match(req) || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
-    );
+    // Only the app shell itself is stored as ./index.html; other pages (e.g. demo/) keep their own key
+    const scopePath = new URL('./', self.location).pathname;
+    const isShell = req.mode === 'navigate' && (url.pathname === scopePath || url.pathname === scopePath + 'index.html');
+    const cacheKey = isShell ? './index.html' : url.pathname;
+    const fromCache = () => caches.match(cacheKey)
+      .then(r => r || caches.match(req))
+      .then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
+
+    const network = fetch(req, { cache: 'no-cache' });
+    event.waitUntil(network.then(res => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        return caches.open(CACHE_NAME).then(cache => cache.put(cacheKey, copy));
+      }
+    }).catch(() => {}));
+
+    // Network-first, but fall back to cache after 3 s on a stalled connection
+    event.respondWith(new Promise(resolve => {
+      let done = false;
+      const finish = r => { if (!done && r) { done = true; resolve(r); } };
+      const timer = setTimeout(() => fromCache().then(finish), 3000);
+      network.then(res => { clearTimeout(timer); finish(res); })
+        .catch(() => {
+          clearTimeout(timer);
+          fromCache().then(r => { if (!done) { done = true; resolve(r || Response.error()); } });
+        });
+    }));
     return;
   }
 
@@ -94,7 +110,7 @@ self.addEventListener('fetch', event => {
       return fetch(req).then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(req, copy)));
         }
         return res;
       });
