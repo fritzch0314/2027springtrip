@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanto-trip-2027-v67';
+const CACHE_NAME = 'kanto-trip-2027-v69';
 const MAP_CACHE = 'kanto-trip-maps-v1';
 const CORE_ASSETS = [
   './',
@@ -26,7 +26,6 @@ self.addEventListener('install', event => {
           })
         )
       ))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -55,18 +54,21 @@ self.addEventListener('fetch', event => {
 
   // Map WebP assets: Cache-first in dedicated MAP_CACHE (auto-caches on view, persists across app updates)
   if (/\/assets\/maps\/.+\.(webp|png|jpg|jpeg)$/i.test(url.pathname)) {
-    event.respondWith(
-      caches.open(MAP_CACHE).then(cache =>
-        cache.match(req).then(cached => {
-          // 'no-cache' / 'reload' requests (offline-pack refresh) bypass the cached copy to pick up regenerated maps
-          if (cached && req.cache !== 'no-cache' && req.cache !== 'reload') return cached;
-          return fetch(req).then(res => {
-            if (res && res.status === 200) event.waitUntil(cache.put(req, res.clone()));
-            return res;
-          }).catch(err => cached || Promise.reject(err));
-        })
-      )
+    let cacheWrite = Promise.resolve();
+    const mapResponse = caches.open(MAP_CACHE).then(cache =>
+      cache.match(req).then(cached => {
+        // 'no-cache' / 'reload' requests (offline-pack refresh) bypass the cached copy to pick up regenerated maps
+        if (cached && req.cache !== 'no-cache' && req.cache !== 'reload') return cached;
+        return fetch(req).then(res => {
+          if (res && res.status === 200) {
+            cacheWrite = cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        }).catch(err => cached || Promise.reject(err));
+      })
     );
+    event.respondWith(mapResponse);
+    event.waitUntil(mapResponse.then(() => cacheWrite, () => {}));
     return;
   }
 
@@ -104,16 +106,17 @@ self.addEventListener('fetch', event => {
   }
 
   // Icons & manifest: Cache-first with network fallback
-  event.respondWith(
-    caches.match(req).then(cached => {
-      if (cached) return cached;
-      return fetch(req).then(res => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(req, copy)));
-        }
-        return res;
-      });
-    })
-  );
+  let fallbackCacheWrite = Promise.resolve();
+  const fallbackResponse = caches.match(req).then(cached => {
+    if (cached) return cached;
+    return fetch(req).then(res => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        fallbackCacheWrite = caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {});
+      }
+      return res;
+    });
+  });
+  event.respondWith(fallbackResponse);
+  event.waitUntil(fallbackResponse.then(() => fallbackCacheWrite, () => {}));
 });

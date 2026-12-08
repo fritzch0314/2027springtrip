@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v67',
+  version: 'v69',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -464,10 +464,15 @@ function diffDays(dateStrA, dateStrB){
   return Math.round((b - a) / 864e5);
 }
 
+function isBookingDefaultDone(bk){
+  return !!(bk && (bk.defaultDone || /已預訂|已訂妥/.test(bk.openTwt || '')));
+}
+
 function getBookingStatus(bk){
   const doneMap = store.get('chk', {});
   const skipMap = store.get('bk_skip', {});
-  const isDone = !!doneMap[bk.chkKey];
+  const hasSaved = Object.prototype.hasOwnProperty.call(doneMap, bk.chkKey);
+  const isDone = hasSaved ? !!doneMap[bk.chkKey] : isBookingDefaultDone(bk);
   const isSkipped = !!skipMap[bk.id];
   const today = jstNow().date;
   const daysUntilOpen = diffDays(today, bk.openDate);
@@ -480,17 +485,61 @@ function getBookingStatus(bk){
    ========================================================= */
 const FS = [15, 17, 20, 24, 28];
 const FS_LBL = ['小', '標準', '大', '特大', '超大'];
+const FS_DESC = ['精簡顯示', '預設舒適', '微放大', '長輩易讀', '最大字體'];
 let curFs = store.get('fs', 1);
+function closeFontPopover(){
+  const pop = $('#fontPopover'), btn = $('#fontCycleBtn');
+  if (pop) pop.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+function renderFontPopover(){
+  const pop = $('#fontPopover');
+  if (!pop) return;
+  pop.innerHTML = `<div class="font-pop-title">選擇文字大小</div>` + FS.map((px, i) => `
+    <button type="button" class="font-pop-opt" role="menuitemradio" aria-checked="${curFs === i}" data-fs-idx="${i}">
+      <span>${FS_LBL[i]}（${FS_DESC[i]}）</span>
+      <small>${px}px</small>
+    </button>`).join('');
+  pop.querySelectorAll('[data-fs-idx]').forEach(opt => {
+    opt.onclick = () => {
+      setFont(+opt.dataset.fsIdx);
+      closeFontPopover();
+      showToast('字級已切換為：' + FS_LBL[curFs]);
+    };
+  });
+}
 function setFont(i){
   curFs = ((i % FS.length) + FS.length) % FS.length;
   document.documentElement.style.setProperty('--fs', FS[curFs] + 'px');
+  document.documentElement.dataset.fsLevel = String(curFs);
   if ($('#fontLbl')) $('#fontLbl').textContent = FS_LBL[curFs];
+  document.querySelectorAll('#fontSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.fsIdx === curFs)));
   store.set('fs', curFs);
+  renderFontPopover();
   requestAnimationFrame(() => syncHScrollFades());
 }
-$('#fontCycleBtn').addEventListener('click', () => {
-  setFont(curFs + 1);
-  showToast('字級已切換為：' + FS_LBL[curFs]);
+$('#fontCycleBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const pop = $('#fontPopover'), btn = $('#fontCycleBtn');
+  if (!pop) { setFont(curFs + 1); showToast('字級已切換為：' + FS_LBL[curFs]); return; }
+  const opening = pop.hidden;
+  if (opening) {
+    renderFontPopover();
+    pop.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+  } else {
+    closeFontPopover();
+  }
+});
+document.addEventListener('click', e => {
+  const pop = $('#fontPopover');
+  if (pop && !pop.hidden && !pop.contains(e.target) && !$('#fontCycleBtn')?.contains(e.target)) closeFontPopover();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#fontPopover') && !$('#fontPopover').hidden) {
+    closeFontPopover();
+    $('#fontCycleBtn')?.focus();
+  }
 });
 setFont(curFs);
 
@@ -543,7 +592,7 @@ const VIEWS = [
 ];
 const ALL_VIEWS = ['day','transit','food','booking','expense','hotel','packing','maps','info','more'];
 const SUB_PARENT = {hotel:'more', packing:'more', maps:'more', info:'more'};
-const lastSub = {more:'packing'};
+const lastSub = {more: todayIdx() >= 0 ? 'maps' : 'packing'};
 
 const dirtyViews = new Set();
 function getActiveView(){
@@ -673,6 +722,14 @@ function showRateNote(msg){
     : c ? `🌐 即時中間價（${c.date} 更新）。實際換匯／刷卡通常再加 1–3% 手續費` : '尚未取得即時匯率，使用預設值';
 }
 async function fetchLiveRate(force){
+  const btn = $('#expRefreshRate');
+  if (force && !navigator.onLine) {
+    const cur = store.get('rate', 0.215);
+    showRateNote('📴 目前離線，沿用上次匯率');
+    showToast(`📴 目前離線，沿用匯率 1 JPY = ${cur}`);
+    return;
+  }
+  if (btn && force) { btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); btn.disabled = true; }
   try{
     showRateNote('⏳ 取得即時匯率中…');
     const r = await fetch('https://open.er-api.com/v6/latest/JPY', {cache:'no-store'});
@@ -684,8 +741,15 @@ async function fetchLiveRate(force){
       store.set('rate_manual', false); $('#mRateInp').value = rate; syncModalCalc('jpy');
       if ($('#v-expense')?.classList.contains('active')) renderExp(true);
     }
-  }catch(e){ showRateNote('⚠️ 無法取得即時匯率，沿用上次設定的匯率'); return; }
-  showRateNote();
+    showRateNote();
+    if (force) showToast(`✓ 已更新即時匯率：1 JPY = ${rate} TWD`);
+  }catch(e){
+    showRateNote('⚠️ 無法取得即時匯率，沿用上次設定的匯率');
+    if (force) showToast(`⚠️ 無法取得即時匯率，沿用 1 JPY = ${store.get('rate', 0.215)}`);
+  }finally{
+    const curBtn = $('#expRefreshRate');
+    if (curBtn) { curBtn.classList.remove('is-loading'); curBtn.removeAttribute('aria-busy'); curBtn.disabled = false; }
+  }
 }
 function autoLiveRate(){
   const c = store.get('rate_live', null);
@@ -924,16 +988,24 @@ function mvLoadPage(idx){
   const img = $('#mvImg');
   const loading = $('#mvLoading');
   mvResetZoom(false);
-  if (loading) { loading.hidden = false; loading.textContent = '載入地圖中…'; }
+  if (loading) { loading.hidden = false; loading.classList.remove('is-error'); loading.textContent = '載入地圖中…'; }
   img.classList.remove('is-loaded');
   img.alt = `${m.title} — ${pg.label}`;
   img.onload = () => {
-    if (loading) loading.hidden = true;
+    if (loading) { loading.hidden = true; loading.classList.remove('is-error'); }
     img.classList.add('is-loaded');
     mvResetZoom(false);
   };
   img.onerror = () => {
-    if (loading) { loading.hidden = false; loading.textContent = '圖片載入失敗（離線狀態請先下載離線包）'; }
+    if (loading) {
+      loading.hidden = false;
+      loading.classList.add('is-error');
+      const hintTxt = navigator.onLine
+        ? '地圖圖片載入失敗，請重試或稍後再試'
+        : '尚未離線快取，請連網後點「一鍵下載離線包」';
+      loading.innerHTML = `<span>${hintTxt}</span><button type="button" class="mv-retry-btn" id="mvRetryBtn">重試載入</button>`;
+      $('#mvRetryBtn')?.addEventListener('click', () => mvLoadPage(mvState.pageIdx));
+    }
   };
   img.src = pg.src;
 
@@ -1030,6 +1102,7 @@ function openMapViewer(mapId, pageIdx = 0){
   }, { passive: false });
 
   stage.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     stage.setPointerCapture(e.pointerId);
     mvState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1276,6 +1349,11 @@ function renderMaps(){
     return `<article class="box map-card">
       <button type="button" class="map-thumb-btn" onclick="openMapViewer('${esc(m.id)}')" aria-label="開啟 ${esc(m.title)} 縮放檢視">
         <img src="${esc(m.thumb)}" alt="${esc(m.title)}" loading="lazy">
+        <span class="map-thumb-fallback" aria-hidden="true">
+          ${uiIcon('map')}
+          <span class="map-thumb-fallback-title">預覽縮圖暫無法載入</span>
+          <span class="map-thumb-fallback-sub" data-fallback-sub>點此開啟檢視，或先下載離線包</span>
+        </span>
         <span class="map-offline-badge" data-map-offline="${esc(m.id)}" hidden>✓ 已離線</span>
         <span class="map-page-badge">${pgLabel}</span>
       </button>
@@ -1294,6 +1372,21 @@ function renderMaps(){
       </div>
     </article>`;
   }).join('') || '<div class="box">沒有符合篩選條件的地圖或圖表，請切換天數、分類或清除搜尋關鍵字。</div>';
+
+  $('#mapsGrid').querySelectorAll('.map-thumb-btn img').forEach(img => {
+    img.addEventListener('load', () => img.closest('.map-thumb-btn')?.classList.remove('is-error'));
+    img.addEventListener('error', () => {
+      const btn = img.closest('.map-thumb-btn');
+      if (!btn) return;
+      btn.classList.add('is-error');
+      const sub = btn.querySelector('[data-fallback-sub]');
+      if (sub) {
+        sub.textContent = navigator.onLine
+          ? '點此直接開啟縮放檢視或重新載入'
+          : '目前離線且尚未快取，連網後請點「一鍵下載離線包」';
+      }
+    });
+  });
 
   refreshMapOfflineStatus();
   requestAnimationFrame(() => syncHScrollFades($('#v-maps')));
@@ -1458,13 +1551,66 @@ function jumpToTimetableId(ttId){
   }, 80);
 }
 
+function mapShortTitle(m){
+  if (!m || !m.title) return '離線原圖';
+  const cleaned = m.title
+    .replace(/（繁中）|（2026 冬季）|（八重洲南口）|（舊輕井澤／白絲瀑布）|（輕井澤↔星野）|（冬季.*）|（含.*）/g, '')
+    .replace(/^成田 T1 京成車站構內圖$/, '成田 T1 構內圖')
+    .replace(/^成田機場 T1 航廈樓層指南$/, '成田 T1 樓層圖')
+    .replace(/^京成上野站構內圖$/, '京成上野構內圖')
+    .replace(/^東京車站構內圖$/, '東京站構內圖')
+    .replace(/^JR 東京站八重洲南口.*$/, '東京站 8 番巴士站圖')
+    .trim();
+  return cleaned.length > 14 ? cleaned.slice(0, 13) + '…' : cleaned;
+}
+
+function bookingChipLabel(bkId){
+  const bk = BOOKINGS.find(b => b.id === bkId);
+  if (!bk) return `訂票 #${bkId}`;
+  return bk.shortTitle ? `訂票：${bk.shortTitle}` : bk.title;
+}
+
+function timetableChipLabel(tid){
+  const t = TIMETABLES.find(x => x.id === tid);
+  if (!t) return `時刻表 #${tid}`;
+  let s = t.title
+    .replace(/^(京成電鐵|北陸新幹線|JR 東日本|東京 Metro|都營地下鐵|東武鐵道)\s*/g, '')
+    .replace(/[【】]/g, '')
+    .replace(/（[^）]*）/g, '')
+    .trim();
+  if (s.length > 15) s = s.slice(0, 14) + '…';
+  return s;
+}
+
 function renderDay(){
   const d = DAYS[state.day];
   const dayNum = state.day + 1;
   const ti = todayIdx();
+  const hObj = d.hotel ? HOTELS.find(h => d.hotel.includes(h.name.split(' ')[0])) : null;
+  const doneMap = store.get('chk', {});
+  const prepDone = d.prep.length ? d.prep.filter((_, j) => doneMap[`d${d.idx}-${j}`]).length : 0;
   const jumpChipHtml = ti >= 0
     ? `<button type="button" class="chip-btn today-jump-chip" id="todayJumpBtn">${uiIcon('locate')}<span>${state.day === ti ? '跳至目前行程' : `回今天（Day ${ti+1}）`}</span></button>`
     : (state.day !== 0 ? `<button type="button" class="chip-btn today-jump-chip" id="todayJumpBtn">${uiIcon('locate')}<span>回 Day 1</span></button>` : '');
+
+  const hotelShort = d.hotel ? d.hotel.replace(/（[^）]*）/g, '').trim() : '';
+  const mobileQuickHtml = (d.hotel || d.prep.length) ? `
+    <div class="dayhead-quick">
+      ${hObj ? `<button type="button" class="dayhead-quick-btn is-hotel" onclick="openTaxiModal('${hObj.key}')">${uiIcon('taxi')}<span>司機卡 · ${esc(hotelShort)}</span></button>`
+        : (d.hotel ? `<a class="dayhead-quick-btn is-hotel" href="${mapUrl(d.hotel)}" target="_blank" rel="noopener">${uiIcon('map')}<span>${esc(hotelShort)} ↗</span></a>` : '')}
+      ${d.prep.length ? `<button type="button" class="dayhead-quick-btn is-prep" id="mobilePrepToggle" aria-expanded="false" aria-controls="mobilePrepDrawer">${uiIcon('check')}<span>行前提醒</span><span class="prep-badge ${prepDone===d.prep.length?'done':''}" id="mobilePrepBadge">${prepDone}/${d.prep.length}</span></button>` : ''}
+      ${d.prep.length ? `<div class="dayhead-prep-drawer" id="mobilePrepDrawer" hidden>
+        ${d.prep.map((x, j) => {
+          const id = `d${d.idx}-${j}`;
+          const checked = !!doneMap[id];
+          return `<label class="check ${checked?'done':''}">
+            <input type="checkbox" data-prep-id="${id}" ${checked?'checked':''}>
+            <span>${prepHtml(x)}</span>
+          </label>`;
+        }).join('')}
+      </div>` : ''}
+    </div>` : '';
+
   $('#dayhead').innerHTML = `
     <div class="row1">
       <span class="pill area day-dup">Day ${dayNum}</span>
@@ -1472,8 +1618,15 @@ function renderDay(){
       ${d.tag ? `<span class="pill holiday">🧧 ${d.tag}</span>` : ''}
       ${jumpChipHtml}
     </div>
-    <h2>${esc(d.title)}</h2><div class="wx" id="wx"></div>`;
+    <h2>${esc(d.title)}</h2><div class="wx" id="wx"></div>${mobileQuickHtml}`;
   $('#todayJumpBtn')?.addEventListener('click', jumpToToday);
+  $('#mobilePrepToggle')?.addEventListener('click', () => {
+    const drawer = $('#mobilePrepDrawer'), btn = $('#mobilePrepToggle');
+    if (!drawer || !btn) return;
+    const opening = drawer.hidden;
+    drawer.hidden = !opening;
+    btn.setAttribute('aria-expanded', String(opening));
+  });
   loadWeather(d);
 
   // 篩選（統一附加筆數與零筆數灰化）
@@ -1509,23 +1662,35 @@ function renderDay(){
     }
   }
 
-  // 今日地圖與圖表快捷列
+  // 今日地圖與圖表快捷列（手機預設單行摺疊以保護首屏行程能見度，點擊展開）
   const dayMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => m.days.includes(dayNum));
   const dayMapsBar = $('#dayMapsBar');
   if (dayMapsBar) {
     if (dayMaps.length) {
-      dayMapsBar.innerHTML = `<div class="day-maps-bar">
+      dayMapsBar.innerHTML = `<div class="day-maps-bar" id="dayMapsBox" data-collapsed="true">
         <div class="day-maps-hd">
-          <span>🗺️ <b>今日地圖與圖表</b>（${dayMaps.length} 份）</span>
+          <button type="button" class="day-maps-toggle" id="dayMapsToggleBtn" aria-expanded="false" aria-controls="dayMapsChips">
+            ${uiIcon('map')}
+            <span class="day-maps-lbl"><b>今日地圖</b>（${dayMaps.length} 份）</span>
+            <span class="day-maps-chev" aria-hidden="true">▼</span>
+          </button>
           <button type="button" class="day-maps-all" onclick="jumpToMapsDay(${dayNum})">全部圖庫 →</button>
         </div>
-        <div class="day-maps-chips hscroll">
+        <div class="day-maps-chips hscroll" id="dayMapsChips">
           ${dayMaps.map(m => `<button type="button" class="day-map-chip" onclick="openMapViewer('${esc(m.id)}')">
             <span>${(typeof MAP_CAT_ICONS !== 'undefined' && MAP_CAT_ICONS[m.cat]) || '🗺️'}</span>
-            <span>${esc(m.title.replace(/（繁中）|（2026 冬季）|（八重洲南口）|（舊輕井澤／白絲瀑布）|（輕井澤↔星野）/g, ''))}</span>
+            <span>${esc(mapShortTitle(m))}</span>
           </button>`).join('')}
         </div>
       </div>`;
+      $('#dayMapsToggleBtn')?.addEventListener('click', () => {
+        const box = $('#dayMapsBox'), btn = $('#dayMapsToggleBtn');
+        if (!box || !btn) return;
+        const nextOpen = box.dataset.collapsed === 'true';
+        box.dataset.collapsed = String(!nextOpen);
+        btn.setAttribute('aria-expanded', String(nextOpen));
+        if (nextOpen) requestAnimationFrame(() => syncHScrollFades(box));
+      });
     } else {
       dayMapsBar.innerHTML = '';
     }
@@ -1622,8 +1787,26 @@ function renderDay(){
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('narita-t1', 1)">${uiIcon('map')}<span>成田 T1 4F 出發／免稅圖</span></button>`);
     }
 
-    if (p.bkId) pills.push(`<button type="button" class="chip-btn" onclick="jumpToBooking(${p.bkId})">${uiIcon('ticket')}<span>訂票 #${p.bkId} →</span></button>`);
-    if (p.ttIds && p.ttIds.length) p.ttIds.slice(0, 2).forEach(tid => pills.push(`<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>時刻表 #${tid} →</span></button>`));
+    if (p.bkId) pills.push(`<button type="button" class="chip-btn" onclick="jumpToBooking(${p.bkId})">${uiIcon('ticket')}<span>${esc(bookingChipLabel(p.bkId))}</span></button>`);
+    if (p.ttIds && p.ttIds.length) {
+      const dedupTt = p.ttIds.filter(tid => {
+        if (!p.bkId) return true;
+        const tObj = TIMETABLES.find(x => x.id === tid);
+        return !(tObj && tObj.bkId === p.bkId && /線上購票|e-ticket/i.test(tObj.title));
+      });
+      dedupTt.slice(0, 2).forEach(tid => pills.push(`<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>${esc(timetableChipLabel(tid))}</span></button>`));
+    }
+
+    const MAX_CHIPS = 3;
+    let pillsHtml = '';
+    if (pills.length) {
+      if (pills.length <= MAX_CHIPS) {
+        pillsHtml = `<div class="quick-actions">${pills.join('')}</div>`;
+      } else {
+        const extraHtml = pills.slice(MAX_CHIPS).map(h => h.replace('class="chip-btn"', 'class="chip-btn chip-extra" hidden')).join('');
+        pillsHtml = `<div class="quick-actions">${pills.slice(0, MAX_CHIPS).join('')}${extraHtml}<button type="button" class="chip-btn chip-more-btn" data-expand-chips aria-expanded="false">+${pills.length - MAX_CHIPS} 更多</button></div>`;
+      }
+    }
 
     const stateTag = i===nowIdx ? '<span class="nowtag">● 進行中</span>' : past ? '<span class="donetag">✓ 已過</span>' : isNext ? '<span class="nexttag">下一站</span>' : '';
     return `<li class="ev ${p.type} ${i===nowIdx?'now':''} ${past?'past':''} ${isNext?'next':''}">
@@ -1632,13 +1815,22 @@ function renderDay(){
         <div class="time">${esc(p.time.replace(/-/g, ' – '))} <span class="cat">${TYPES[p.type].label}</span>${stateTag}</div>
         <div class="txt">${renderText(p.text, d)}</div>
         ${tipsHtml(p)}
-        ${pills.length ? `<div class="quick-actions">${pills.join('')}</div>` : ''}
+        ${pillsHtml}
         ${matchedMeal ? `<details class="meal-drawer">
           <summary><span style="display:inline-flex;align-items:center;gap:.35rem"><span class="u-ic" aria-hidden="true">${NAV_ICONS.food}</span><span>查看 ${esc(matchedMeal.slot)} 推薦清單</span></span></summary>
           <div class="meal-drawer-body">${renderMealTiersHTML(matchedMeal, d.map)}</div>
         </details>` : ''}
       </div></li>`;
   }).join('') || '<li class="exp-empty">此類別今天沒有項目</li>';
+
+  $('#timeline').querySelectorAll('[data-expand-chips]').forEach(btn => {
+    btn.onclick = () => {
+      const box = btn.closest('.quick-actions');
+      if (!box) return;
+      box.querySelectorAll('.chip-extra').forEach(el => { el.hidden = false; });
+      btn.remove();
+    };
+  });
 
   $('#daynavBottom').innerHTML = `
     <button type="button" id="prevDay" ${state.day===0?'disabled':''} aria-label="前一天">◀ 前一天</button>
@@ -1649,7 +1841,6 @@ function renderDay(){
   // 側欄（住宿＋可勾選當日行前提醒＋當日跳轉列與即時天氣）
   let side = '';
   if (d.hotel){
-    const hObj = HOTELS.find(h => d.hotel.includes(h.name.split(' ')[0]));
     side += `<div class="box"><h3>🏨 今晚住宿</h3>
       <div class="hotelname">${esc(d.hotel)}</div>
       <div class="hotel-side-btns">
@@ -1661,8 +1852,6 @@ function renderDay(){
   }
 
   if (d.prep.length){
-    const done = store.get('chk', {});
-    const prepDone = d.prep.filter((_, j) => done[`d${d.idx}-${j}`]).length;
     side += `<div class="box">
       <div class="prep-hd">
         <h3>📝 行前提醒與準備</h3>
@@ -1671,7 +1860,7 @@ function renderDay(){
       <div class="pbar" aria-hidden="true"><i id="dayPrepBar" style="width:${Math.round(prepDone/d.prep.length*100)}%"></i></div>
       <div>${d.prep.map((x, j) => {
         const id = `d${d.idx}-${j}`;
-        const checked = !!done[id];
+        const checked = !!doneMap[id];
         return `<label class="check ${checked?'done':''}">
           <input type="checkbox" data-prep-id="${id}" ${checked?'checked':''}>
           <span>${prepHtml(x)}</span>
@@ -1699,20 +1888,33 @@ function renderDay(){
   requestAnimationFrame(() => syncHScrollFades($('#v-day')));
 
   if (d.prep.length){
-    $('#side').querySelectorAll('input[data-prep-id]').forEach(inp => inp.onchange = () => {
-      const s = store.get('chk', {});
-      s[inp.dataset.prepId] = inp.checked;
-      store.set('chk', s);
-      const lbl = inp.closest('.check');
-      if (lbl) lbl.classList.toggle('done', inp.checked);
-      const cnt = d.prep.filter((_, j) => s[`d${d.idx}-${j}`]).length;
-      const prog = $('#dayPrepProg');
-      const bar = $('#dayPrepBar'); if (bar) bar.style.width = Math.round(cnt/d.prep.length*100)+'%';
-      if (prog){
-        prog.textContent = `${cnt} / ${d.prep.length}`;
-        prog.classList.toggle('done', cnt === d.prep.length);
-      }
-    });
+    const bindPrepSync = container => {
+      container?.querySelectorAll('input[data-prep-id]').forEach(inp => inp.onchange = () => {
+        const pid = inp.dataset.prepId;
+        const checked = inp.checked;
+        const s = store.get('chk', {});
+        s[pid] = checked;
+        store.set('chk', s);
+        document.querySelectorAll(`input[data-prep-id="${pid}"]`).forEach(other => {
+          other.checked = checked;
+          other.closest('.check')?.classList.toggle('done', checked);
+        });
+        const cnt = d.prep.filter((_, j) => s[`d${d.idx}-${j}`]).length;
+        const prog = $('#dayPrepProg');
+        const bar = $('#dayPrepBar'); if (bar) bar.style.width = Math.round(cnt/d.prep.length*100)+'%';
+        if (prog){
+          prog.textContent = `${cnt} / ${d.prep.length}`;
+          prog.classList.toggle('done', cnt === d.prep.length);
+        }
+        const mBadge = $('#mobilePrepBadge');
+        if (mBadge){
+          mBadge.textContent = `${cnt}/${d.prep.length}`;
+          mBadge.classList.toggle('done', cnt === d.prep.length);
+        }
+      });
+    };
+    bindPrepSync($('#side'));
+    bindPrepSync($('#mobilePrepDrawer'));
   }
 }
 
@@ -1801,8 +2003,10 @@ function downloadAllBookingICS(){
 }
 
 function toggleBookingDone(chkKey){
+  const bk = BOOKINGS.find(b => b.chkKey === chkKey);
   const s = store.get('chk', {});
-  s[chkKey] = !s[chkKey];
+  const cur = Object.prototype.hasOwnProperty.call(s, chkKey) ? !!s[chkKey] : isBookingDefaultDone(bk);
+  s[chkKey] = !cur;
   store.set('chk', s);
   cloudSync.recordState('chk', chkKey, s[chkKey]);
   renderBanner();
@@ -1820,6 +2024,22 @@ function toggleBookingSkip(id){
   showToast(m[id] ? '🚫 已標記免預訂（不計入提醒）' : '↩️ 已恢復訂票提醒');
   markDirty('booking');
   updateNavBadges();
+}
+
+function handleSyncPillClick(el){
+  if (el?.dataset?.syncSetup) {
+    go('info');
+    setTimeout(() => {
+      const card = $('#cloudSyncCard');
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.style.outline = '3px solid var(--primary)';
+        setTimeout(() => { card.style.outline = ''; }, 2000);
+      }
+    }, 80);
+    return;
+  }
+  cloudSync.syncNow(false);
 }
 
 function renderBookings(){
@@ -1857,7 +2077,8 @@ function renderBookings(){
       <div class="bk-hero-prog" aria-hidden="true"><i style="width:${pct}%"></i></div>
     </div>`;
 
-  $('#bookingDash .sync-pill')?.addEventListener('click', () => cloudSync.syncNow(false));
+  const bkSyncPill = $('#bookingDash .sync-pill');
+  bkSyncPill?.addEventListener('click', () => handleSyncPillClick(bkSyncPill));
   $('#exportIcsBtn').onclick = downloadAllBookingICS;
   $('#toggleBqBtn').onclick = () => {
     const wrap = $('#bqWrap'), inp = $('#bq'), btn = $('#toggleBqBtn');
@@ -1938,6 +2159,21 @@ function renderBookings(){
         }).join('')}
       </div>` : '';
 
+    const confTxt = (notesMap[b.id] || '').trim() || b.confSummary || '';
+    const openFirstLine = (b.openTwt || '').split('\n')[0];
+    const isPrebookedText = /已預訂|已訂妥/.test(openFirstLine);
+    const metaLineHtml = st.isDone
+      ? (confTxt
+        ? `<div class="bk-open-twt is-confirmed">✅ 訂單確認：<b>${esc(confTxt)}</b></div>`
+        : `<div class="bk-open-twt is-confirmed">✅ 預訂狀態：<b>已完成預訂</b>${!isPrebookedText && openFirstLine ? `（原開放：${esc(openFirstLine)}）` : ''}</div>`)
+      : (isPrebookedText
+        ? `<div class="bk-open-twt">⏰ 狀態備註：<b>原標記已預訂（目前手動改為待確認）</b></div>`
+        : `<div class="bk-open-twt">⏰ 最早可訂：<b>${esc(openFirstLine)}</b></div>`);
+    const detailsSummary = (b.cal && b.cal.length)
+      ? '展開詳情、預約備註 ＆ 加入行事曆'
+      : '展開訂單詳情、注意事項 ＆ 備忘錄';
+    const showJstRow = b.openJst && !/^(已預訂|已訂妥)$/.test(b.openJst.trim());
+
     return `<div class="box bk-card ${cardStateCls}" id="bk-card-${b.id}">
       <div class="bk-card-top">
         <div class="bk-card-badges">
@@ -1948,13 +2184,13 @@ function renderBookings(){
       </div>
 
       <h3>${esc(b.title)}</h3>
-      <div class="bk-open-twt">⏰ 最早可訂：<b>${esc(b.openTwt.split('\n')[0])}</b></div>
+      ${metaLineHtml}
 
       <div class="bk-actions">
         ${st.isSkipped ? `
           <button type="button" class="btn primary btn-sm" data-skip-bk="${b.id}">${uiIcon('undo')}<span>恢復提醒</span></button>
         ` : `
-          <a class="btn primary btn-sm" href="${esc(b.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>官網 ↗</span></a>
+          <a class="btn ${st.isDone ? '' : 'primary '}btn-sm" href="${esc(b.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>${st.isDone ? '查看官網 ↗' : '官網 ↗'}</span></a>
           <button type="button" class="btn btn-sm ${st.isDone?'done-soft':'pending-soft'}" data-toggle-bk="${b.chkKey}">
             ${st.isDone ? `${uiIcon('check')}<span>已預訂</span>` : `${uiIcon('pin')}<span>標記已訂</span>`}
           </button>
@@ -1962,16 +2198,16 @@ function renderBookings(){
       </div>
 
       <details class="collapsible">
-        <summary class="bk-details-summary">展開詳情、預約備註 ＆ 加入行事曆</summary>
+        <summary class="bk-details-summary">${detailsSummary}</summary>
         <div class="bk-details-body">
-          <div class="bk-open-jst">🕘 日本時間：${esc(b.openJst)}</div>
+          ${showJstRow ? `<div class="bk-open-jst">🕘 日本時間：${esc(b.openJst)}</div>` : ''}
           <div class="tip">💡 ${esc(b.note)}</div>
           ${subHtml}
           <input type="text" class="bk-note-inp" data-note-id="${b.id}" value="${esc(notesMap[b.id]||'')}" placeholder="填寫預約編號、訂位時間或備忘錄（自動儲存）…" aria-label="${esc(b.title)} 預約備忘錄" autocomplete="off">
           <div class="bk-actions">
             ${b.days.slice(0,4).map(dNum => `<button type="button" class="chip-btn" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
             ${(b.cal || []).map(ev => `<a class="btn btn-sm" href="${gcalUrl(ev, b)}" target="_blank" rel="noopener">${uiIcon('calendar')}<span>行事曆（${esc(ev.label)}）↗</span></a>`).join('')}
-            ${(b.ttIds || []).map(tid => `<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>時刻表 #${tid} →</span></button>`).join('')}
+            ${(b.ttIds || []).map(tid => `<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>${esc(timetableChipLabel(tid))} →</span></button>`).join('')}
             ${!st.isSkipped && b.tel ? `<a class="btn btn-sm" href="tel:${esc(b.tel)}">${uiIcon('phone')}<span>電話</span></a>` : ''}
             ${!st.isSkipped && !st.isDone ? `<button type="button" class="btn btn-sm" data-skip-bk="${b.id}" title="確定不需預訂此項目，移出提醒清單">${uiIcon('ban')}<span>免預訂</span></button>` : ''}
           </div>
@@ -2015,14 +2251,35 @@ $('#bq').addEventListener('input', () => {
 /* =========================================================
    交通時刻表與常用連結查詢功能 (v-transit)
    ========================================================= */
-function buildQuickScheduleTable(){
-  $('#quickTtWrap').innerHTML = `
+function quickScheduleDayNum(s){
+  const m = String(s?.day || '').match(/Day\s*(\d+)/i);
+  return m ? +m[1] : null;
+}
+
+function buildQuickScheduleTable(dayFilter = state.transitDay){
+  const wrap = $('#quickTtWrap');
+  if (!wrap) return;
+  const targetDay = dayFilter && dayFilter !== 'all' ? +dayFilter : null;
+  const rows = targetDay
+    ? QUICK_SCHEDULES.filter(s => quickScheduleDayNum(s) === targetDay)
+    : QUICK_SCHEDULES;
+  const titleEl = $('#quickTtTitle');
+  const subEl = $('#quickTtSub');
+  if (titleEl) titleEl.textContent = targetDay ? `⚡ Day ${targetDay} 離線班次速查` : '⚡ 10 天離線班次速查表';
+  if (subEl) subEl.textContent = targetDay ? '主班次・備案・月台（無網路可查）' : '主班次・備案・月台（無網路可查）';
+
+  if (!rows.length) {
+    wrap.innerHTML = `<div class="quick-tt-empty">Day ${targetDay} 為河口湖自駕日（無固定鐵道／巴士班次）。<button type="button" class="chip-btn" style="margin-left:.35rem" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button></div>`;
+    return;
+  }
+
+  wrap.innerHTML = `
     <table class="quick-tt-table">
       <thead>
         <tr><th>行程日</th><th>區間／路線</th><th>主班次（時刻與月台）</th><th>備案班次</th><th>購票／IC卡注意事項</th></tr>
       </thead>
       <tbody>
-        ${QUICK_SCHEDULES.map(s => `<tr>
+        ${rows.map(s => `<tr>
           <td style="font-weight:800;white-space:nowrap">${esc(s.day)}</td>
           <td style="font-weight:700">${esc(s.route)}</td>
           <td style="white-space:pre-line">${esc(s.main)}</td>
@@ -2030,14 +2287,24 @@ function buildQuickScheduleTable(){
           <td>${esc(s.note)}</td>
         </tr>`).join('')}
       </tbody>
-    </table>`;
+    </table>
+    <div class="quick-tt-cards">
+      ${rows.map(s => `<div class="quick-tt-card">
+        <div class="quick-tt-card-hd"><b>${esc(s.day)}</b><span class="quick-tt-card-route">${esc(s.route)}</span></div>
+        <div class="quick-tt-card-main">${esc(s.main)}</div>
+        ${s.backup && s.backup !== '—' ? `<div class="quick-tt-card-sub">備案：${esc(s.backup)}</div>` : ''}
+        ${s.note ? `<div class="quick-tt-card-sub">💡 ${esc(s.note)}</div>` : ''}
+      </div>`).join('')}
+    </div>`;
 }
 $('#toggleQuickTtBtn').onclick = () => {
-  const el = $('#quickTtWrap');
+  const el = $('#quickTtWrap'), btn = $('#toggleQuickTtBtn');
+  if (!el || !btn) return;
   const opening = el.hidden;
   el.hidden = !opening;
-  $('#toggleQuickTtBtn').textContent = opening ? '收合 ▲' : '展開 ▼';
-  $('#toggleQuickTtBtn').classList.toggle('active', opening);
+  btn.textContent = opening ? '收合 ▲' : '展開 ▼';
+  btn.setAttribute('aria-expanded', String(opening));
+  btn.classList.toggle('active', opening);
 };
 
 const TT_CAT_ICONS = {
@@ -2062,6 +2329,7 @@ function scrollActiveFilter(sel, smooth = true){
 
 function renderTimetables(){
   const q = ($('#tq')?.value || '').trim().toLowerCase();
+  buildQuickScheduleTable(state.transitDay);
 
   const dayBase = state.transitDay === 'all' ? TIMETABLES : TIMETABLES.filter(t => t.days.includes(+state.transitDay));
   const catCounts = {};
@@ -2113,9 +2381,9 @@ function renderTimetables(){
       <div class="tt-card-foot">
         <a class="btn primary btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>時刻表／官網 ↗</span></a>
         <div class="tt-card-links">
-          ${linkedMaps.slice(0, 2).map(m => `<button type="button" class="chip-btn" onclick="openMapViewer('${esc(m.id)}')">${uiIcon('map')}<span>離線原圖</span></button>`).join('')}
+          ${linkedMaps.slice(0, 2).map(m => `<button type="button" class="chip-btn" onclick="openMapViewer('${esc(m.id)}')">${uiIcon('map')}<span>${esc(mapShortTitle(m))}</span></button>`).join('')}
           ${t.days.map(dNum => `<button type="button" class="chip-btn" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
-          ${bk ? `<button type="button" class="chip-btn" onclick="jumpToBooking(${bk.id})">${uiIcon('ticket')}<span>訂票 #${bk.id} →</span></button>` : ''}
+          ${bk ? `<button type="button" class="chip-btn" onclick="jumpToBooking(${bk.id})">${uiIcon('ticket')}<span>${esc(bookingChipLabel(bk.id))}</span></button>` : ''}
         </div>
       </div>
     </div>`;
@@ -2521,7 +2789,7 @@ const cloudSync = (() => {
     : `${uiIcon('cloud')}<span>已同步</span>`;
 
   const refreshPills = () => {
-    document.querySelectorAll('.sync-pill').forEach(el => {
+    document.querySelectorAll('.sync-pill:not(.is-local)').forEach(el => {
       const p = getPending();
       const pendCnt = p.stateKeys.length + p.expIds.length;
       el.classList.toggle('pending', pendCnt > 0 && lastStatus !== 'err');
@@ -2555,7 +2823,9 @@ const cloudSync = (() => {
   }
 
   function pillHtml(){
-    if (!isReady()) return '';
+    if (!isReady()) {
+      return `<button type="button" class="sync-pill is-local" data-sync-setup="1" title="目前資料僅儲存於此裝置，點擊設定家族雲端同步">${uiIcon('cloud')}<span>僅存此裝置 · 開啟同步 →</span></button>`;
+    }
     const p = getPending();
     const pendCnt = p.stateKeys.length + p.expIds.length;
     const cls = lastStatus === 'err' ? 'err' : pendCnt > 0 ? 'pending' : '';
@@ -2937,7 +3207,7 @@ function renderInfo(){
       <button type="button" class="btn btn-sm" id="openCarNaviFromInfoBtn">${uiIcon('taxi')}<span>河口湖車機導航</span></button>
     </div></div>
 
-  <div class="box"><h3>${uiIcon('cloud')}<span>家族雲端同步（訂票與記帳）</span></h3>
+  <div class="box" id="cloudSyncCard"><h3>${uiIcon('cloud')}<span>家族雲端同步（訂票與記帳）</span></h3>
     <div class="cloud-box">
       <div id="cloudStatusText" style="font-weight:700">${esc(cloudSync.statusSummary())}</div>
       ${fb.projectId ? '' : '<div style="font-size:.8rem;color:var(--muted)">💡 需先於下方「Firebase 設定」填入 Project ID（或寫入 app.js），即可啟用多人即時雲端合併同步。</div>'}
@@ -2980,6 +3250,9 @@ function renderInfo(){
     <div class="seg-ctrl" id="themeSeg" role="group" aria-label="色彩主題" style="margin-bottom:.55rem">
       <button type="button" data-theme="light" aria-pressed="${!isDark}">${uiIcon('sun')}<span>淺色模式</span></button>
       <button type="button" data-theme="dark" aria-pressed="${isDark}">${uiIcon('moon')}<span>深色模式</span></button>
+    </div>
+    <div class="font-seg" id="fontSeg" role="group" aria-label="字級大小">
+      ${FS_LBL.map((lbl, idx) => `<button type="button" data-fs-idx="${idx}" aria-pressed="${curFs === idx}">${lbl}</button>`).join('')}
     </div>
     <div class="pwa-mini-list">
       <div><span>版本</span><b>${APP_VERSION}</b></div>
@@ -3026,6 +3299,9 @@ function renderInfo(){
   });
   $('#themeSeg')?.querySelectorAll('button').forEach(b => {
     b.onclick = () => setTheme(b.dataset.theme);
+  });
+  $('#fontSeg')?.querySelectorAll('button').forEach(b => {
+    b.onclick = () => { setFont(+b.dataset.fsIdx); showToast('字級已切換為：' + FS_LBL[curFs]); };
   });
   $('#openCarNaviFromInfoBtn').onclick = () => openGuideModal('carNavi');
   $('#exportSyncBtn').onclick = async () => {
@@ -3163,9 +3439,32 @@ window.addEventListener('appinstalled', () => {
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   let swReloaded = false;
+  let pendingSwWorker = null;
+  let userRequestedSwUpdate = false;
   const hadController = !!navigator.serviceWorker.controller;
+
+  const showSwUpdateBar = worker => {
+    pendingSwWorker = worker;
+    updateSwUI('✨ 有新版行程資料已就緒，點選通知即可套用');
+    const bar = $('#swUpdateBar');
+    if (!bar) return;
+    bar.innerHTML = `<span class="sw-upd-msg">✨ 有新版行程與功能可套用</span>
+      <div class="sw-upd-actions">
+        <button type="button" class="sw-upd-btn primary" id="swApplyUpdateBtn">立即更新</button>
+        <button type="button" class="sw-upd-btn ghost" id="swDismissUpdateBtn">稍後</button>
+      </div>`;
+    bar.hidden = false;
+    $('#swApplyUpdateBtn').onclick = () => {
+      userRequestedSwUpdate = true;
+      bar.hidden = true;
+      if (pendingSwWorker) pendingSwWorker.postMessage({ type: 'SKIP_WAITING' });
+      else location.reload();
+    };
+    $('#swDismissUpdateBtn').onclick = () => { bar.hidden = true; };
+  };
+
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || swReloaded) return;
+    if (!hadController || swReloaded || !userRequestedSwUpdate) return;
     swReloaded = true;
     location.reload();
   });
@@ -3173,8 +3472,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
       updateSwUI('⏳ 正在建立離線快取…');
       navigator.serviceWorker.ready.then(() => {
-        updateSwUI(`✅ 已完成行程離線快取（${APP_VERSION}）· 地圖需至地圖頁另行下載離線包`);
+        if (!pendingSwWorker) updateSwUI(`✅ 已完成行程離線快取（${APP_VERSION}）· 地圖需至地圖頁另行下載離線包`);
       });
+      if (reg.waiting && navigator.serviceWorker.controller) showSwUpdateBar(reg.waiting);
       reg.update().catch(() => {});
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') reg.update().catch(() => {});
@@ -3183,8 +3483,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
         const nw = reg.installing;
         if (nw) nw.addEventListener('statechange', () => {
           if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            updateSwUI('✨ 偵測到新版，正在自動套用…');
-            nw.postMessage({type:'SKIP_WAITING'});
+            showSwUpdateBar(nw);
           }
         });
       });
@@ -3441,7 +3740,13 @@ const EXP = {
   save(l){ store.set('exp_list', l); },
   settled(){ return store.get('exp_settled', {}); },
   saveSettled(s){ store.set('exp_settled', s); },
-  settle(){
+  twdOf(e, rate){
+    const r = rate || store.get('rate', 0.215);
+    if (e && e.origCur === 'TWD' && Number(e.origAmt) > 0) return Math.round(Number(e.origAmt));
+    return Math.round((Number(e?.jpy) || 0) * r);
+  },
+  settle(rate){
+    const r = rate || store.get('rate', 0.215);
     const m = EXP.members();
     const paid = Object.fromEntries(m.map(n => [n, 0]));
     const share = Object.fromEntries(m.map(n => [n, 0]));
@@ -3449,9 +3754,10 @@ const EXP = {
     EXP.list().forEach(e => {
       const who = (e.split || []).filter(n => n in bal);
       if (!who.length || !(e.payer in bal)) return;
-      paid[e.payer] += e.jpy;
-      bal[e.payer] += e.jpy;
-      const each = e.jpy / who.length;
+      const amtTwd = EXP.twdOf(e, r);
+      paid[e.payer] += amtTwd;
+      bal[e.payer] += amtTwd;
+      const each = amtTwd / who.length;
       who.forEach(n => { share[n] += each; bal[n] -= each; });
     });
     const cr = [], db = [];
@@ -3461,7 +3767,8 @@ const EXP = {
     const tx = []; let i = 0, j = 0;
     while (i < cr.length && j < db.length){
       const amt = Math.min(cr[i][1], db[j][1]);
-      tx.push({from: db[j][0], to: cr[i][0], jpy: Math.round(amt), key: `${db[j][0]}->${cr[i][0]}:${Math.round(amt)}`});
+      const twd = Math.round(amt);
+      tx.push({from: db[j][0], to: cr[i][0], twd, jpy: Math.round(twd / r), key: `${db[j][0]}->${cr[i][0]}:${twd}`});
       cr[i][1] -= amt; db[j][1] -= amt;
       if (cr[i][1] < .5) i++;
       if (db[j][1] < .5) j++;
@@ -3665,6 +3972,7 @@ function openExpModal(editId = null){
       jpy,
       origAmt: rawAmt,
       origCur: expState.cur,
+      rateUsed: rate,
       method: body.querySelector('#expMethodGroup button[aria-pressed="true"]')?.dataset.m || expState.method,
       day: +$('#expDay').value,
       payer: chosenPayer,
@@ -3680,7 +3988,8 @@ function openExpModal(editId = null){
       showToast('✅ 已更新記帳項目');
     } else {
       nextList.push(entry);
-      showToast(`✅ 已記帳：${desc} ¥${Math.round(jpy).toLocaleString()}`);
+      const amtLbl = expState.cur === 'TWD' ? `NT$${Math.round(rawAmt).toLocaleString()}` : `¥${Math.round(jpy).toLocaleString()}`;
+      showToast(`✅ 已記帳：${desc} ${amtLbl}`);
     }
     EXP.saveRaw(nextList);
     cloudSync.recordExpense(entry);
@@ -3701,10 +4010,11 @@ function renderExp(){
   const list = EXP.list();
   const rate = store.get('rate', 0.215);
   const total = list.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
-  const {paid, share, bal, tx} = EXP.settle();
+  const totalTwd = list.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
+  const {paid, share, bal, tx} = EXP.settle(rate);
   const settledMap = EXP.settled();
   const fJpy = n => '¥' + Math.round(n).toLocaleString();
-  const fTwd = n => 'NT$' + Math.round(n * rate).toLocaleString();
+  const fTwdVal = n => 'NT$' + Math.round(n).toLocaleString();
 
   // Day counts for filter chips (only show days that have entries!)
   const dayCounts = {};
@@ -3717,12 +4027,15 @@ function renderExp(){
   // Category totals & SVG donut chart
   const catTotals = {};
   const methodTotals = {'現金':0, '刷卡':0, 'IC':0};
+  const methodTwd = {'現金':0, '刷卡':0, 'IC':0};
   list.forEach(e => {
     const v = Number(e.jpy) || 0;
+    const tVal = EXP.twdOf(e, rate);
     const c = expDetectCat(e);
     catTotals[c] = (catTotals[c] || 0) + v;
     const pm = normMethod(e.method);
     methodTotals[pm] = (methodTotals[pm] || 0) + v;
+    methodTwd[pm] = (methodTwd[pm] || 0) + tVal;
   });
   const catRows = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
   const donutR = 34, donutC = 2 * Math.PI * donutR;
@@ -3737,14 +4050,14 @@ function renderExp(){
 
   const unsettledCnt = tx.filter(t => !settledMap[t.key]).length;
   const allSettled = tx.length > 0 && unsettledCnt === 0;
-  const avgTwd = m.length ? fTwd(total / m.length) : 'NT$0';
+  const avgTwd = m.length ? fTwdVal(totalTwd / m.length) : 'NT$0';
 
   el.innerHTML = `
     <!-- 精簡總覽條＋同寬對齊「＋ 記一筆」與匯率膠囊 -->
     <div class="page-hero exp-hero">
       <div class="exp-hero-info">
         <h2 class="exp-hero-eyebrow">旅途記帳與分帳</h2>
-        <div class="exp-hero-amt">${fJpy(total)} <span class="exp-hero-twd">≈ ${fTwd(total)}</span></div>
+        <div class="exp-hero-amt">${fJpy(total)} <span class="exp-hero-twd">≈ ${fTwdVal(totalTwd)}</span></div>
         <div class="exp-hero-sub"><span>共 ${list.length} 筆 · 均 ${avgTwd}/人</span>${cloudSync.pillHtml()}</div>
       </div>
       <div class="exp-hero-actions">
@@ -3807,7 +4120,7 @@ function renderExp(){
             return `<label class="exp-tx-row ${done ? 'done' : ''}">
               <input type="checkbox" data-settle="${esc(t.key)}" ${done ? 'checked' : ''}>
               <span class="exp-tx-who"><b>${esc(t.from)}</b> → <b>${esc(t.to)}</b></span>
-              <span class="exp-tx-amt"><b>${fTwd(t.jpy)}</b></span>
+              <span class="exp-tx-amt"><b>${fTwdVal(t.twd)}</b></span>
             </label>`;
           }).join('')}</div>` : '<div class="wxnote">目前帳目已平衡，不需要互相轉帳。</div>'}
         </div>
@@ -3822,14 +4135,14 @@ function renderExp(){
               <thead><tr><th>成員</th><th>已付</th><th>應攤</th><th>結餘</th></tr></thead>
               <tbody>
                 ${m.map(n => {
-                  const bTwd = Math.round((bal[n] || 0) * rate);
+                  const bTwd = Math.round(bal[n] || 0);
                   const cls = bTwd > 0 ? 'pos' : bTwd < 0 ? 'neg' : '';
                   const sign = bTwd > 0 ? '+' : bTwd < 0 ? '-' : '';
                   const active = expState.member === n ? 'is-selected' : '';
                   return `<tr class="exp-bal-row ${active}" data-member="${esc(n)}" tabindex="0" role="button" aria-pressed="${expState.member === n}" title="點擊查看 ${esc(n)} 相關明細">
                     <td><b>${esc(n)}</b><span class="exp-bal-chev" aria-hidden="true">›</span></td>
-                    <td>${fTwd(paid[n] || 0)}</td>
-                    <td>${fTwd(share[n] || 0)}</td>
+                    <td>${fTwdVal(paid[n] || 0)}</td>
+                    <td>${fTwdVal(share[n] || 0)}</td>
                     <td class="exp-bal-net ${cls}">${sign}NT$${Math.abs(bTwd).toLocaleString()}</td>
                   </tr>`;
                 }).join('')}
@@ -3846,7 +4159,7 @@ function renderExp(){
               return `<div class="exp-pm-box">
                 <div class="exp-pm-hd"><span class="pm-ic">${EXP_METHOD_ICONS[pm]}</span><span>${esc(pm)}</span></div>
                 <b>${fJpy(v)}</b>
-                <small>${fTwd(v)}</small>
+                <small>${fTwdVal(methodTwd[pm] || 0)}</small>
               </div>`;
             }).join('')}
           </div>
@@ -3914,7 +4227,8 @@ function renderExp(){
   $('#expAddBtn').onclick = () => openExpModal(null);
   $('#expFab')?.addEventListener('click', () => openExpModal(null));
   $('#expRefreshRate').onclick = () => fetchLiveRate(true);
-  $('#expPage .sync-pill')?.addEventListener('click', () => cloudSync.syncNow(false));
+  const expSyncPill = $('#expPage .sync-pill');
+  expSyncPill?.addEventListener('click', () => handleSyncPillClick(expSyncPill));
 
   // Mobile sub-tabs
   el.querySelectorAll('[data-exptab]').forEach(b => b.onclick = () => {
@@ -3946,6 +4260,7 @@ function renderExp(){
     });
     const isFiltered = expState.day !== 'all' || expState.member !== 'all' || advFilterCount > 0;
     const filteredTotal = filtered.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
+    const filteredTotalTwd = filtered.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
 
     const resetBtn = $('#expResetFilter');
     if (resetBtn) resetBtn.hidden = !isFiltered;
@@ -3965,25 +4280,28 @@ function renderExp(){
 
     dyn.innerHTML = `
       ${expState.member !== 'all' ? `<div class="exp-member-banner"><span>👤 僅看「<b>${esc(expState.member)}</b>」相關明細（付或攤）</span><button type="button" id="expClearMember">${uiIcon('close')}<span>顯示全部</span></button></div>` : ''}
-      ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜${fJpy(filteredTotal)}（${fTwd(filteredTotal)}）</div>` : ''}
+      ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜${fJpy(filteredTotal)}（${fTwdVal(filteredTotalTwd)}）</div>` : ''}
       ${sortedGroupKeys.length ? sortedGroupKeys.map(dk => {
         const items = groups.get(dk);
         const daySum = items.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
+        const daySumTwd = items.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
         return `<div class="exp-day-group">
           <div class="exp-day-hd">
             <span>${esc(expDayLabel(dk))}</span>
-            <span><b>${fJpy(daySum)}</b> <small>${fTwd(daySum)}</small></span>
+            <span><b>${fJpy(daySum)}</b> <small>${fTwdVal(daySumTwd)}</small></span>
           </div>
           <ul class="exp-list-v2">
             ${items.map(e => {
               const cat = expDetectCat(e);
               const catIcon = cat.split(' ')[0];
               const splitTxt = (e.split || []).length === m.length ? '全員' : (e.split || []).map(esc).join('、');
+              const isTwdOrig = e.origCur === 'TWD' && Number(e.origAmt) > 0;
+              const rowTwd = EXP.twdOf(e, rate);
               const metaParts = [
                 `<b>${esc(e.payer)}</b>付`,
                 splitTxt,
                 e.method ? esc(normMethod(e.method)) : '',
-                e.origCur === 'TWD' ? `原NT$${Math.round(e.origAmt).toLocaleString()}` : ''
+                isTwdOrig ? '台幣記帳（不隨匯率變動）' : ''
               ].filter(Boolean);
               const isOpen = expState.activeRowId === e.id;
               return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
@@ -3993,7 +4311,7 @@ function renderExp(){
                     <div class="exp-li-title">${esc(e.desc)}</div>
                     <div class="exp-li-meta">${metaParts.join(' · ')}</div>
                   </div>
-                  <div class="exp-li-amt"><b>${fJpy(e.jpy)}</b><small>${fTwd(e.jpy)}</small></div>
+                  <div class="exp-li-amt">${isTwdOrig ? `<b>${fTwdVal(rowTwd)}</b><small>≈ ${fJpy(e.jpy)}</small>` : `<b>${fJpy(e.jpy)}</b><small>${fTwdVal(rowTwd)}</small>`}</div>
                 </div>
                 ${isOpen ? `<div class="exp-li-actions">
                   <button type="button" data-edit="${e.id}">${uiIcon('edit')}<span>編輯這筆</span></button>
@@ -4135,14 +4453,14 @@ function renderExp(){
   $('#expCopy').onclick = () => {
     const lines = [
       `🧾 2027 關東家族旅行 記帳結算`,
-      `總花費：${fJpy(total)}（約 ${fTwd(total)}，1 JPY = ${rate} TWD）`,
+      `總花費：${fJpy(total)}（約 ${fTwdVal(totalTwd)}，1 JPY = ${rate} TWD）`,
       `共 ${list.length} 筆｜每人平均 ${avgTwd}`,
       '',
       '【🤝 轉帳結算】',
-      ...(tx.length ? tx.map(t => `${settledMap[t.key] ? '✅' : '▫️'} ${t.from} → ${t.to}：${fTwd(t.jpy)}`) : ['已平衡，無需轉帳']),
+      ...(tx.length ? tx.map(t => `${settledMap[t.key] ? '✅' : '▫️'} ${t.from} → ${t.to}：${fTwdVal(t.twd)}`) : ['已平衡，無需轉帳']),
       '',
       '【📒 花費明細】',
-      ...EXP.list().map(e => `• ${expDayShort(e.day)} ${e.desc} ${fJpy(e.jpy)}（${e.payer}付）`)
+      ...EXP.list().map(e => `• ${expDayShort(e.day)} ${e.desc} ${e.origCur === 'TWD' ? fTwdVal(EXP.twdOf(e, rate)) : fJpy(e.jpy)}（${e.payer}付）`)
     ];
     navigator.clipboard?.writeText(lines.join('\n')).then(() => showToast('📋 已複製 LINE 結算摘要'), () => showToast('複製失敗'));
   };
@@ -4152,9 +4470,9 @@ function renderExp(){
     if (!list.length) return showToast('目前沒有記帳資料可匯出');
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = [
-      ['日期','類別','項目','日幣(JPY)','約台幣(TWD)','原幣別','原金額','付款方式','付款人','分攤成員'],
+      ['日期','類別','項目','日幣(JPY)','台幣(TWD)','原幣別','原金額','付款方式','付款人','分攤成員'],
       ...list.map(e => [
-        expDayLabel(e.day), expDetectCat(e), e.desc, Math.round(e.jpy), Math.round(e.jpy * rate),
+        expDayLabel(e.day), expDetectCat(e), e.desc, Math.round(e.jpy), EXP.twdOf(e, rate),
         e.origCur || 'JPY', e.origAmt ?? e.jpy, normMethod(e.method), e.payer, (e.split || []).join('、')
       ])
     ];

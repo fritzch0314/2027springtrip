@@ -415,7 +415,8 @@ const DAYS = [
    ========================================================= */
 const BOOKINGS = [
   {id:1, chkKey:'b0', openDate:'2026-08-05',
-   openJst:'已開放', openTwt:'已預訂',
+   defaultDone:true, confSummary:'#99955308100 · W3 八人座含雪胎（已付 ¥83,770）',
+   openJst:'已預訂', openTwt:'已預訂',
    dayLabel:'Day 5–8 (2/5–2/8)', days:[5,6,7,8],
    cat:'交通／租車',
    title:'Toyota 租車（富士河口湖店）',
@@ -568,6 +569,7 @@ const BOOKINGS = [
    cal:[{label:'1/15 預售檢查提醒', title:'【購票提醒】檢查富士山景觀纜車（2/6 上午）預售時段券', start:'20270115T100000', end:'20270115T110000'}]},
 
   {id:13, chkKey:'b12', openDate:'2026-11-28',
+   defaultDone:true, confSummary:'D2 #26KK220674615・D3 #26KK222674165（2 張訂單）',
    openJst:'已預訂', openTwt:'已預訂',
    dayLabel:'Day 2 (2/2 09:00)／Day 3 (2/3 08:30)', days:[2,3],
    cat:'交通／包車',
