@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v74',
+  version: 'v75',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -4449,6 +4449,7 @@ const expState = {
   cat: 'all',
   payer: 'all',
   filterMethod: 'all',
+  filterCur: 'all',
   member: 'all',
   q: '',
   filterOpen: false,
@@ -4461,6 +4462,7 @@ const expState = {
   prefillJpy: null
 };
 
+const isExpTwdOrig = e => !!(e && e.origCur === 'TWD' && Number(e.origAmt) > 0);
 const EXP = {
   members(){ return store.get('exp_members', APP_CONFIG.defaultMembers); },
   rawList(){ return store.get('exp_list', []); },
@@ -4471,7 +4473,7 @@ const EXP = {
   saveSettled(s){ store.set('exp_settled', s); },
   twdOf(e, rate){
     const r = rate || store.get('rate', 0.215);
-    if (e && e.origCur === 'TWD' && Number(e.origAmt) > 0) return Math.round(Number(e.origAmt));
+    if (isExpTwdOrig(e)) return Math.round(Number(e.origAmt));
     return Math.round((Number(e?.jpy) || 0) * r);
   },
   settle(rate){
@@ -4553,7 +4555,7 @@ $('#expModalSaveBtn')?.addEventListener('click', () => {
   if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', {cancelable:true}));
 });
 
-function openExpModal(editId = null){
+function openExpModal(editId = null, dupSource = null){
   const body = $('#expFormBody'); if (!body) return;
   const m = EXP.members();
   const list = EXP.list();
@@ -4561,6 +4563,7 @@ function openExpModal(editId = null){
   expState.editId = editId;
   const editing = editId ? list.find(e => e.id === editId) : null;
   if (editId && !editing) expState.editId = null;
+  const src = editing || dupSource;
 
   const defaultNewDay = expState.day !== 'all'
     ? +expState.day
@@ -4569,14 +4572,14 @@ function openExpModal(editId = null){
       : (expState.lastDay !== null
         ? expState.lastDay
         : (jstNow().date < DAYS[0].date ? 0 : state.day + 1)));
-  const formDay = editing ? editing.day : defaultNewDay;
-  const formCur = editing ? (editing.origCur || 'JPY') : expState.cur;
-  const formAmt = editing ? (editing.origAmt ?? editing.jpy) : (expState.prefillJpy ?? '');
-  const formCat = editing ? expDetectCat(editing) : expState.selectedCat;
-  const formMethod = editing ? normMethod(editing.method) : normMethod(expState.method);
-  const formPayer = editing && m.includes(editing.payer) ? editing.payer : (expState.selectedPayer && m.includes(expState.selectedPayer) ? expState.selectedPayer : m[0]);
-  const formSplit = editing ? editing.split : (expState.selectedSplit ? expState.selectedSplit.filter(x => m.includes(x)) : m.slice());
-  const formDesc = editing ? editing.desc : '';
+  const formDay = src ? src.day : defaultNewDay;
+  const formCur = src ? (src.origCur || 'JPY') : expState.cur;
+  const formAmt = editing ? (editing.origAmt ?? editing.jpy) : (dupSource ? '' : (expState.prefillJpy ?? ''));
+  const formCat = src ? expDetectCat(src) : expState.selectedCat;
+  const formMethod = src ? normMethod(src.method) : normMethod(expState.method);
+  const formPayer = src && m.includes(src.payer) ? src.payer : (expState.selectedPayer && m.includes(expState.selectedPayer) ? expState.selectedPayer : m[0]);
+  const formSplit = src ? (src.split || []).filter(x => m.includes(x)) : (expState.selectedSplit ? expState.selectedSplit.filter(x => m.includes(x)) : m.slice());
+  const formDesc = src ? (src.desc || '') : '';
   if (expState.prefillJpy !== null) expState.prefillJpy = null;
   expState.cur = formCur;
 
@@ -4585,7 +4588,7 @@ function openExpModal(editId = null){
   if (selCatIdx >= 6) orderedCats.splice(5, 0, orderedCats.splice(selCatIdx, 1)[0]);
   const extraCatCount = Math.max(0, orderedCats.length - 6);
 
-  $('#expModalTitle').textContent = editing ? '編輯記帳' : '新增記帳';
+  $('#expModalTitle').textContent = editing ? '編輯記帳' : (dupSource ? '複製記帳' : '新增記帳');
   $('#expModalSaveBtn').innerHTML = `${uiIcon('check')}<span>${editing ? '更新' : '儲存'}</span>`;
   body.innerHTML = `
     <form id="expForm" class="exp-form-v2" novalidate>
@@ -4675,11 +4678,14 @@ function openExpModal(editId = null){
     if (!raw || raw <= 0){ pv.textContent = ''; return; }
     const splitCnt = body.querySelectorAll('#expWho button[aria-pressed="true"]').length;
     const twdTotal = expState.cur === 'JPY' ? Math.round(raw * rate) : Math.round(raw);
-    const conv = expState.cur === 'JPY'
-      ? `≈ NT$${twdTotal.toLocaleString()}`
-      : `≈ ¥${Math.round(raw / rate).toLocaleString()}`;
-    const each = splitCnt > 0 ? ` · ${splitCnt}人分攤每人約 NT$${Math.round(twdTotal / splitCnt).toLocaleString()}` : '';
-    pv.textContent = conv + each;
+    if (expState.cur === 'JPY') {
+      const each = splitCnt > 0 ? ` · ${splitCnt}人分攤每人約 NT$${Math.round(twdTotal / splitCnt).toLocaleString()}` : '';
+      pv.textContent = `≈ NT$${twdTotal.toLocaleString()}${each}`;
+    } else {
+      pv.textContent = splitCnt > 0
+        ? `${splitCnt}人分攤 · 每人 NT$${Math.round(twdTotal / splitCnt).toLocaleString()}（台幣鎖定）`
+        : '台幣原幣鎖定（不隨匯率變動）';
+    }
   };
   updatePreview();
   body.querySelectorAll('#expChips button[data-v]').forEach(b => b.onclick = () => {
@@ -4800,8 +4806,8 @@ function renderExp(){
   const m = EXP.members();
   const list = EXP.list();
   const rate = store.get('rate', 0.215);
-  const total = list.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
   const totalTwd = list.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
+  let twdOrigSum = 0, twdOrigCnt = 0, jpyOrigSum = 0, jpyOrigCnt = 0, jpyOrigTwd = 0;
   const {paid, share, bal, tx} = EXP.settle(rate);
   const settledMap = EXP.settled();
   const fJpy = n => '¥' + Math.round(n).toLocaleString();
@@ -4815,24 +4821,35 @@ function renderExp(){
 
   const showFilterBar = list.length > 0 && expState.filterOpen;
 
-  // Category totals & SVG donut chart
-  const catTotals = {};
-  const methodTotals = {'現金':0, '刷卡':0, 'IC':0};
+  // Category totals (TWD base) & original currency/payment method breakdown
+  const catTwdTotals = {};
   const methodTwd = {'現金':0, '刷卡':0, 'IC':0};
+  const methodJpyOrig = {'現金':0, '刷卡':0, 'IC':0};
+  const methodCnt = {'現金':0, '刷卡':0, 'IC':0};
   list.forEach(e => {
-    const v = Number(e.jpy) || 0;
     const tVal = EXP.twdOf(e, rate);
+    const twdOrig = isExpTwdOrig(e);
+    if (twdOrig) {
+      twdOrigSum += tVal;
+      twdOrigCnt++;
+    } else {
+      const j = Number(e.jpy) || 0;
+      jpyOrigSum += j;
+      jpyOrigCnt++;
+      jpyOrigTwd += tVal;
+    }
     const c = expDetectCat(e);
-    catTotals[c] = (catTotals[c] || 0) + v;
+    catTwdTotals[c] = (catTwdTotals[c] || 0) + tVal;
     const pm = normMethod(e.method);
-    methodTotals[pm] = (methodTotals[pm] || 0) + v;
     methodTwd[pm] = (methodTwd[pm] || 0) + tVal;
+    if (!twdOrig) methodJpyOrig[pm] = (methodJpyOrig[pm] || 0) + (Number(e.jpy) || 0);
+    methodCnt[pm] = (methodCnt[pm] || 0) + 1;
   });
-  const catRows = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+  const catRows = Object.entries(catTwdTotals).sort((a, b) => b[1] - a[1]);
   const donutR = 34, donutC = 2 * Math.PI * donutR;
   let donutOffset = 0;
-  const donutSegs = total > 0 ? catRows.map(([c, v]) => {
-    const len = (v / total) * donutC;
+  const donutSegs = totalTwd > 0 ? catRows.map(([c, v]) => {
+    const len = (v / totalTwd) * donutC;
     const [stroke] = expCatColor(c);
     const seg = `<circle cx="44" cy="44" r="${donutR}" fill="none" stroke="${stroke}" stroke-width="12" stroke-dasharray="${len.toFixed(2)} ${(donutC - len).toFixed(2)}" stroke-dashoffset="${(-donutOffset).toFixed(2)}" transform="rotate(-90 44 44)"/>`;
     donutOffset += len;
@@ -4842,14 +4859,22 @@ function renderExp(){
   const unsettledCnt = tx.filter(t => !settledMap[t.key]).length;
   const allSettled = tx.length > 0 && unsettledCnt === 0;
   const avgTwd = m.length ? fTwdVal(totalTwd / m.length) : 'NT$0';
+  const origSummaryHtml = (twdOrigCnt > 0 && jpyOrigCnt > 0)
+    ? `<div class="exp-hero-orig">台幣實付 <b>${fTwdVal(twdOrigSum)}</b> ＋ 日幣實付 <b>${fJpy(jpyOrigSum)}</b></div>`
+    : twdOrigCnt > 0
+      ? `<div class="exp-hero-orig">台幣原幣實付 <b>${fTwdVal(twdOrigSum)}</b></div>`
+      : jpyOrigCnt > 0
+        ? `<div class="exp-hero-orig">日幣原幣實付 <b>${fJpy(jpyOrigSum)}</b></div>`
+        : '';
 
   el.innerHTML = `
-    <!-- 精簡總覽條＋同寬對齊「＋ 記一筆」與匯率膠囊 -->
+    <!-- TWD-first 總覽＋原幣別構成＋「＋ 記一筆」與匯率膠囊 -->
     <div class="page-hero exp-hero">
       <div class="exp-hero-info">
         <h2 class="exp-hero-eyebrow">旅途記帳與分帳</h2>
-        <div class="exp-hero-amt">${fJpy(total)} <span class="exp-hero-twd">≈ ${fTwdVal(totalTwd)}</span></div>
-        <div class="exp-hero-sub"><span>共 ${list.length} 筆 · 均 ${avgTwd}/人</span>${cloudSync.pillHtml()}</div>
+        <div class="exp-hero-amt">${fTwdVal(totalTwd)} <span class="exp-hero-avg">均 ${avgTwd}/人</span></div>
+        ${origSummaryHtml}
+        <div class="exp-hero-sub"><span>共 ${list.length} 筆</span>${cloudSync.pillHtml()}</div>
       </div>
       <div class="exp-hero-actions">
         <button type="button" class="exp-add-btn" id="expAddBtn">${uiIcon('plus')}<span>記一筆</span></button>
@@ -4860,7 +4885,7 @@ function renderExp(){
     <!-- 手機版分頁切換（桌機隱藏） -->
     <div class="exp-mob-tabs" role="tablist" aria-label="記帳檢視切換">
       <button type="button" role="tab" data-exptab="ledger" aria-controls="expMainPane" aria-selected="${expState.tab === 'ledger'}">${uiIcon('list')}<span>花費明細 (${list.length})</span></button>
-      <button type="button" role="tab" data-exptab="settle" aria-controls="expSidePane" aria-selected="${expState.tab === 'settle'}">${uiIcon('check')}<span>結算與統計${unsettledCnt ? ` (${unsettledCnt})` : ''}</span></button>
+      <button type="button" role="tab" data-exptab="settle" aria-controls="expSidePane" aria-selected="${expState.tab === 'settle'}">${uiIcon('check')}<span>結算與統計${unsettledCnt ? ` · 待轉 ${unsettledCnt}` : (allSettled ? ' · 已結清' : '')}</span></button>
     </div>
 
     <div class="exp-layout" data-tab="${expState.tab}">
@@ -4870,7 +4895,7 @@ function renderExp(){
           <div class="exp-card-hd" style="margin-bottom:.4rem">
             <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('list')}<span>花費明細</span></h3>
             <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.3rem;align-items:center">
-              <button type="button" class="exp-ghost-btn exp-mob-tools-btn" id="expToolsQuick">${uiIcon('settings')}<span>工具</span></button>
+              <button type="button" class="exp-ghost-btn exp-mob-tools-btn" id="expToolsQuick">${uiIcon('settings')}<span>管理</span></button>
               <button type="button" class="exp-ghost-btn" id="expResetFilter" hidden>${uiIcon('close')}<span>清除</span></button>
               <button type="button" class="exp-ghost-btn" id="expToggleFilter"${!list.length ? ' hidden' : ''}>${uiIcon('filter')}<span>篩選</span></button>
             </div>
@@ -4894,18 +4919,26 @@ function renderExp(){
               <option value="all">全部方式</option>
               ${EXP_METHODS.map(pm => `<option value="${esc(pm)}" ${expState.filterMethod === pm ? 'selected' : ''}>${esc(pm)}</option>`).join('')}
             </select>
+            <select id="expCurFilter" aria-label="篩選幣別">
+              <option value="all">全部幣別</option>
+              <option value="TWD" ${expState.filterCur === 'TWD' ? 'selected' : ''}>台幣原幣</option>
+              <option value="JPY" ${expState.filterCur === 'JPY' ? 'selected' : ''}>日幣原幣</option>
+            </select>
             <input id="expSearchInp" type="search" value="${esc(expState.q)}" placeholder="搜尋項目" aria-label="搜尋記帳項目" autocomplete="off">
           </div>
           <div id="expLedgerDynamic"></div>
         </div>
       </div>
 
-      <!-- 結算、收支表、類別佔比、輕量工具列 -->
+      <!-- 結算、收支表、實付幣別與方式、類別佔比（支援點擊鑽取明細） -->
       <aside class="exp-side" id="expSidePane">
         <div class="box exp-card">
           <div class="exp-card-hd" style="margin-bottom:.4rem">
             <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('check')}<span>智慧結算（最少轉帳）</span></h3>
-            ${allSettled ? '<span class="pill done">🎉 全員已結清</span>' : ''}
+            <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap">
+              ${allSettled ? '<span class="pill done">🎉 全員已結清</span>' : ''}
+              <button type="button" class="exp-ghost-btn" id="expCopy"${!list.length ? ' hidden' : ''}>${uiIcon('copy')}<span>複製結算</span></button>
+            </div>
           </div>
           ${tx.length ? `<div class="exp-tx-list">${tx.map(t => {
             const done = !!settledMap[t.key];
@@ -4914,7 +4947,7 @@ function renderExp(){
               <span class="exp-tx-who"><b>${esc(t.from)}</b> → <b>${esc(t.to)}</b></span>
               <span class="exp-tx-amt"><b>${fTwdVal(t.twd)}</b></span>
             </label>`;
-          }).join('')}</div>` : '<div class="wxnote">目前帳目已平衡，不需要互相轉帳。</div>'}
+          }).join('')}</div><div class="exp-settle-note">新增帳目或匯率變動時，將自動重算應轉金額。</div>` : '<div class="wxnote">目前帳目已平衡，不需要互相轉帳。</div>'}
         </div>
 
         <div class="box exp-card">
@@ -4951,21 +4984,41 @@ function renderExp(){
         </div>
 
         ${list.length ? `<div class="box exp-card">
-          <h3 class="card-hd-ic" style="margin:0 0 .45rem;font-size:.98rem">${uiIcon('card')}<span>付款方式小計</span></h3>
+          <div class="exp-card-hd" style="margin-bottom:.45rem">
+            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('card')}<span>實付幣別與方式</span></h3>
+            <small style="color:var(--muted);font-size:.74rem">點區塊查明細 →</small>
+          </div>
+          <div class="exp-cur-grid">
+            <button type="button" class="exp-pm-box is-clickable" data-drill-cur="TWD" aria-pressed="${expState.filterCur === 'TWD'}">
+              <div class="exp-pm-hd"><span>台幣原幣（${twdOrigCnt} 筆）</span></div>
+              <b>${fTwdVal(twdOrigSum)}</b>
+              <small>固定不隨匯率變動</small>
+            </button>
+            <button type="button" class="exp-pm-box is-clickable" data-drill-cur="JPY" aria-pressed="${expState.filterCur === 'JPY'}">
+              <div class="exp-pm-hd"><span>日幣原幣（${jpyOrigCnt} 筆）</span></div>
+              <b>${fJpy(jpyOrigSum)}</b>
+              <small>${jpyOrigCnt ? `≈ ${fTwdVal(jpyOrigTwd)}` : '0 筆'}</small>
+            </button>
+          </div>
           <div class="exp-pm-grid">
             ${EXP_METHODS.map(pm => {
-              const v = methodTotals[pm] || 0;
-              return `<div class="exp-pm-box">
+              const tSum = methodTwd[pm] || 0;
+              const jSum = methodJpyOrig[pm] || 0;
+              const cnt = methodCnt[pm] || 0;
+              return `<button type="button" class="exp-pm-box is-clickable" data-drill-method="${esc(pm)}" aria-pressed="${expState.filterMethod === pm}">
                 <div class="exp-pm-hd"><span class="pm-ic">${EXP_METHOD_ICONS[pm]}</span><span>${esc(pm)}</span></div>
-                <b>${fJpy(v)}</b>
-                <small>${fTwdVal(methodTwd[pm] || 0)}</small>
-              </div>`;
+                <b>${fTwdVal(tSum)}</b>
+                <small>${jSum > 0 ? `含 ${fJpy(jSum)}` : (cnt > 0 ? '台幣原幣' : '0 筆')}</small>
+              </button>`;
             }).join('')}
           </div>
         </div>` : ''}
 
         ${catRows.length ? `<div class="box exp-card">
-          <h3 class="card-hd-ic" style="margin:0 0 .5rem;font-size:.98rem">${uiIcon('chart')}<span>類別花費佔比</span></h3>
+          <div class="exp-card-hd" style="margin-bottom:.5rem">
+            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('chart')}<span>類別花費佔比</span></h3>
+            <small style="color:var(--muted);font-size:.74rem">點類別查明細 →</small>
+          </div>
           <div class="exp-chart-wrap">
             <svg class="exp-donut" viewBox="0 0 88 88" aria-hidden="true">
               <circle cx="44" cy="44" r="${donutR}" fill="none" stroke="var(--surface2)" stroke-width="12"/>
@@ -4975,29 +5028,28 @@ function renderExp(){
             </svg>
             <div class="exp-bars">
               ${catRows.map(([c, v]) => {
-                const pct = total ? Math.round(v / total * 100) : 0;
+                const pct = totalTwd ? Math.round(v / totalTwd * 100) : 0;
                 const [col] = expCatColor(c);
-                return `<div class="exp-bar-row">
-                  <div class="exp-bar-top"><span><i class="exp-dot" style="background:${col}"></i>${esc(c)}</span><span><b>${fJpy(v)}</b> <small>(${pct}%)</small></span></div>
+                return `<button type="button" class="exp-bar-row is-clickable" data-drill-cat="${esc(c)}" aria-pressed="${expState.cat === c}">
+                  <div class="exp-bar-top"><span><i class="exp-dot" style="background:${col}"></i>${esc(c)}</span><span><b>${fTwdVal(v)}</b> <small>(${pct}%)</small></span></div>
                   <div class="exp-bar-track"><i style="width:${pct}%;background:${col}"></i></div>
-                </div>`;
+                </button>`;
               }).join('')}
             </div>
           </div>
         </div>` : ''}
 
-        <!-- 去卡片化的輕量匯出與管理工具列 -->
+        <!-- 桌機管理工具列（行動版收於右上角管理鈕避免重複） -->
         <div class="exp-tools-bar">
-          <button type="button" id="expCopy"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('copy')}<span>結算</span></button>
           <button type="button" id="expCsv"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('download')}<span>匯出</span></button>
           <button type="button" id="expImportCsv">${uiIcon('upload')}<span>匯入</span></button>
-          <input type="file" id="expCsvFile" accept=".csv,text/csv" hidden>
           <button type="button" id="expNames">${uiIcon('users')}<span>成員</span></button>
           <button type="button" id="expClear"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('trash')}<span>清空</span></button>
         </div>
       </aside>
     </div>
     <button type="button" class="exp-fab" id="expFab" aria-label="新增一筆記帳">${uiIcon('plus')}<span>記一筆</span></button>
+    <input type="file" id="expCsvFile" accept=".csv,text/csv" hidden>
   `;
 
   // Restore horizontal scroll position
@@ -5041,6 +5093,7 @@ function renderExp(){
     (expState.cat !== 'all' ? 1 : 0) +
     (expState.payer !== 'all' ? 1 : 0) +
     (expState.filterMethod !== 'all' ? 1 : 0) +
+    (expState.filterCur !== 'all' ? 1 : 0) +
     (expState.q.trim() ? 1 : 0);
 
   const updateLedgerDynamic = () => {
@@ -5053,13 +5106,26 @@ function renderExp(){
       if (expState.cat !== 'all' && expDetectCat(e) !== expState.cat) return false;
       if (expState.payer !== 'all' && e.payer !== expState.payer) return false;
       if (expState.filterMethod !== 'all' && normMethod(e.method) !== expState.filterMethod) return false;
+      if (expState.filterCur === 'TWD' && !isExpTwdOrig(e)) return false;
+      if (expState.filterCur === 'JPY' && isExpTwdOrig(e)) return false;
       if (expState.member !== 'all' && e.payer !== expState.member && !(e.split || []).includes(expState.member)) return false;
       if (qLower && !`${e.desc} ${e.payer} ${expDetectCat(e)} ${normMethod(e.method)}`.toLowerCase().includes(qLower)) return false;
       return true;
     });
     const isFiltered = expState.day !== 'all' || expState.member !== 'all' || advFilterCount > 0;
-    const filteredTotal = filtered.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
-    const filteredTotalTwd = filtered.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
+    let fTwdSum = 0, fTwdOrigSum = 0, fJpyOrigSum = 0;
+    filtered.forEach(e => {
+      const t = EXP.twdOf(e, rate);
+      fTwdSum += t;
+      if (isExpTwdOrig(e)) fTwdOrigSum += t;
+      else fJpyOrigSum += (Number(e.jpy) || 0);
+    });
+    const filterOrigParts = [];
+    if (fTwdOrigSum > 0) filterOrigParts.push(`台幣 ${fTwdVal(fTwdOrigSum)}`);
+    if (fJpyOrigSum > 0) filterOrigParts.push(`日幣 ${fJpy(fJpyOrigSum)}`);
+    const filterOrigTxt = filterOrigParts.length
+      ? (fJpyOrigSum > 0 ? `（${filterOrigParts.join(' ＋ ')}）` : '（台幣原幣）')
+      : '';
 
     const resetBtn = $('#expResetFilter');
     if (resetBtn) resetBtn.hidden = !list.length || !isFiltered;
@@ -5079,28 +5145,27 @@ function renderExp(){
 
     dyn.innerHTML = `
       ${expState.member !== 'all' ? `<div class="exp-member-banner"><span>👤 僅看「<b>${esc(expState.member)}</b>」相關明細（付或攤）</span><button type="button" id="expClearMember">${uiIcon('close')}<span>顯示全部</span></button></div>` : ''}
-      ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜${fJpy(filteredTotal)}（${fTwdVal(filteredTotalTwd)}）</div>` : ''}
+      ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜<b>${fTwdVal(fTwdSum)}</b>${filterOrigTxt}</div>` : ''}
       ${sortedGroupKeys.length ? sortedGroupKeys.map(dk => {
         const items = groups.get(dk);
-        const daySum = items.reduce((acc, e) => acc + (Number(e.jpy) || 0), 0);
         const daySumTwd = items.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
+        const dayJpyOrig = items.reduce((acc, e) => acc + (isExpTwdOrig(e) ? 0 : (Number(e.jpy) || 0)), 0);
         return `<div class="exp-day-group">
           <div class="exp-day-hd">
             <span>${esc(expDayLabel(dk))}</span>
-            <span><b>${fJpy(daySum)}</b> <small>${fTwdVal(daySumTwd)}</small></span>
+            <span><b>${fTwdVal(daySumTwd)}</b>${dayJpyOrig > 0 ? ` <small>含 ${fJpy(dayJpyOrig)}</small>` : ''}</span>
           </div>
           <ul class="exp-list-v2">
             ${items.map(e => {
               const cat = expDetectCat(e);
               const catIcon = cat.split(' ')[0];
               const splitTxt = (e.split || []).length === m.length ? '全員' : (e.split || []).map(esc).join('、');
-              const isTwdOrig = e.origCur === 'TWD' && Number(e.origAmt) > 0;
+              const twdOrig = isExpTwdOrig(e);
               const rowTwd = EXP.twdOf(e, rate);
               const metaParts = [
                 `<b>${esc(e.payer)}</b>付`,
                 splitTxt,
-                e.method ? esc(normMethod(e.method)) : '',
-                isTwdOrig ? '台幣記帳（不隨匯率變動）' : ''
+                e.method ? esc(normMethod(e.method)) : ''
               ].filter(Boolean);
               const isOpen = expState.activeRowId === e.id;
               return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
@@ -5110,9 +5175,10 @@ function renderExp(){
                     <div class="exp-li-title">${esc(e.desc)}</div>
                     <div class="exp-li-meta">${metaParts.join(' · ')}</div>
                   </div>
-                  <div class="exp-li-amt">${isTwdOrig ? `<b>${fTwdVal(rowTwd)}</b><small>≈ ${fJpy(e.jpy)}</small>` : `<b>${fJpy(e.jpy)}</b><small>${fTwdVal(rowTwd)}</small>`}</div>
+                  <div class="exp-li-amt">${twdOrig ? `<b>${fTwdVal(rowTwd)}</b><small>台幣原幣</small>` : `<b>${fJpy(e.jpy)}</b><small>≈ ${fTwdVal(rowTwd)}</small>`}</div>
                 </div>
                 ${isOpen ? `<div class="exp-li-actions">
+                  <button type="button" data-dup="${e.id}">${uiIcon('copy')}<span>複製這筆</span></button>
                   <button type="button" data-edit="${e.id}">${uiIcon('edit')}<span>編輯這筆</span></button>
                   <button type="button" class="danger" data-del="${e.id}">${uiIcon('trash')}<span>刪除</span></button>
                 </div>` : ''}
@@ -5126,7 +5192,7 @@ function renderExp(){
           <button type="button" class="btn btn-sm" id="expEmptyImportBtn">${uiIcon('upload')}<span>匯入 CSV</span></button>
         </div>` : ''}
       </div>`}
-      ${sortedGroupKeys.length ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可編輯或刪除</div>` : ''}
+      ${sortedGroupKeys.length && list.length <= 3 ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可複製、編輯或刪除</div>` : ''}
     `;
 
     dyn.querySelector('#expEmptyImportBtn')?.addEventListener('click', () => $('#expCsvFile')?.click());
@@ -5150,6 +5216,11 @@ function renderExp(){
           toggleRow(ev);
         }
       });
+    });
+    dyn.querySelectorAll('[data-dup]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      const srcItem = list.find(x => x.id === +b.dataset.dup);
+      if (srcItem) openExpModal(null, srcItem);
     });
     dyn.querySelectorAll('[data-edit]').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
@@ -5211,6 +5282,7 @@ function renderExp(){
   $('#expCatFilter').onchange = e => { expState.cat = e.target.value; updateLedgerDynamic(); };
   $('#expPayerFilter').onchange = e => { expState.payer = e.target.value; updateLedgerDynamic(); };
   $('#expMethodFilter').onchange = e => { expState.filterMethod = e.target.value; updateLedgerDynamic(); };
+  $('#expCurFilter').onchange = e => { expState.filterCur = e.target.value; updateLedgerDynamic(); };
   const expSearchInp = $('#expSearchInp');
   if (expSearchInp) {
     let imeComposing = false;
@@ -5227,9 +5299,24 @@ function renderExp(){
     });
   }
   $('#expResetFilter')?.addEventListener('click', () => {
-    expState.day = 'all'; expState.cat = 'all'; expState.payer = 'all'; expState.filterMethod = 'all'; expState.member = 'all'; expState.q = ''; expState.filterOpen = false;
+    expState.day = 'all'; expState.cat = 'all'; expState.payer = 'all'; expState.filterMethod = 'all'; expState.filterCur = 'all'; expState.member = 'all'; expState.q = ''; expState.filterOpen = false;
     renderExp();
   });
+
+  // Click statistics cards/bars -> jump to ledger filtered by currency, method, or category
+  const applyExpDrill = (key, val, label) => {
+    const clearing = expState[key] === val;
+    expState[key] = clearing ? 'all' : val;
+    if (!clearing) {
+      expState.tab = 'ledger';
+      expState.filterOpen = true;
+    }
+    renderExp();
+    if (!clearing) showToast(`已篩選「${label}」明細`);
+  };
+  el.querySelectorAll('[data-drill-cur]').forEach(b => b.onclick = () => applyExpDrill('filterCur', b.dataset.drillCur, b.dataset.drillCur === 'TWD' ? '台幣原幣' : '日幣原幣'));
+  el.querySelectorAll('[data-drill-method]').forEach(b => b.onclick = () => applyExpDrill('filterMethod', b.dataset.drillMethod, b.dataset.drillMethod));
+  el.querySelectorAll('[data-drill-cat]').forEach(b => b.onclick = () => applyExpDrill('cat', b.dataset.drillCat, b.dataset.drillCat));
 
   // Click or keyboard-activate member in balance table -> jump to ledger filtered by that member
   el.querySelectorAll('.exp-bal-row[data-member]').forEach(tr => {
@@ -5268,16 +5355,21 @@ function renderExp(){
 
   // Copy LINE summary
   $('#expCopy').onclick = () => {
+    const curBreak = (twdOrigCnt > 0 && jpyOrigCnt > 0)
+      ? `台幣實付 ${fTwdVal(twdOrigSum)} ＋ 日幣實付 ${fJpy(jpyOrigSum)}，1 JPY = ${rate} TWD`
+      : jpyOrigCnt > 0
+        ? `日幣實付 ${fJpy(jpyOrigSum)}，1 JPY = ${rate} TWD`
+        : '全數台幣原幣實付';
     const lines = [
       `🧾 2027 關東家族旅行 記帳結算`,
-      `總花費：${fJpy(total)}（約 ${fTwdVal(totalTwd)}，1 JPY = ${rate} TWD）`,
+      `總花費：${fTwdVal(totalTwd)}（${curBreak}）`,
       `共 ${list.length} 筆｜每人平均 ${avgTwd}`,
       '',
       '【🤝 轉帳結算】',
       ...(tx.length ? tx.map(t => `${settledMap[t.key] ? '✅' : '▫️'} ${t.from} → ${t.to}：${fTwdVal(t.twd)}`) : ['已平衡，無需轉帳']),
       '',
       '【📒 花費明細】',
-      ...EXP.list().map(e => `• ${expDayShort(e.day)} ${e.desc} ${e.origCur === 'TWD' ? fTwdVal(EXP.twdOf(e, rate)) : fJpy(e.jpy)}（${e.payer}付）`)
+      ...EXP.list().map(e => `• ${expDayShort(e.day)} ${e.desc} ${isExpTwdOrig(e) ? fTwdVal(EXP.twdOf(e, rate)) : fJpy(e.jpy)}（${e.payer}付）`)
     ];
     navigator.clipboard?.writeText(lines.join('\n')).then(() => showToast('📋 已複製 LINE 結算摘要'), () => showToast('複製失敗'));
   };
