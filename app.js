@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v69',
+  version: 'v70',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -136,7 +136,17 @@ const UI_ICONS = {
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
   moon: '<svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   fuel: '<svg viewBox="0 0 24 24"><path d="M4 20V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15M3 20h13M7 7h5v4H7zM15 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0v-6l-2-2"/></svg>',
-  tablet: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M11 17.5h2"/></svg>'
+  tablet: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M11 17.5h2"/></svg>',
+  volume: '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  food: '<svg viewBox="0 0 24 24"><path d="M7 3v7a2.5 2.5 0 0 0 2.5 2.5H10V21M10 3v6M7 6h3M16.5 3v18M16.5 3c2 1.2 2.5 4.2 2.5 7.5h-2.5"/></svg>',
+  hotel: '<svg viewBox="0 0 24 24"><path d="M3 20v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8M3 16h18M7 10V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/></svg>',
+  transit: '<svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="13.5" rx="3"/><path d="M5 11h14M9 14.2h.01M15 14.2h.01M8 17l-2 3.5M16 17l2 3.5M7 20h10"/></svg>',
+  car: '<svg viewBox="0 0 24 24"><path d="M5 17h14M6 17l1.5-6a2 2 0 0 1 1.9-1.5h5.2a2 2 0 0 1 1.9 1.5L18 17M4 13h16v4H4zM7 17v2M17 17v2"/></svg>',
+  bag: '<svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7V5.5a3 3 0 0 1 6 0V7"/></svg>',
+  alert: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>',
+  backpack: '<svg viewBox="0 0 24 24"><rect x="5" y="7" width="14" height="14" rx="3"/><path d="M9 7V5a3 3 0 0 1 6 0v2M9 12h6M9 16h6"/></svg>',
+  mapFold: '<svg viewBox="0 0 24 24"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5V6.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5h6.5L10 22l9.5-12H13V2z"/></svg>'
 };
 const uiIcon = name => UI_ICONS[name] ? `<span class="u-ic" aria-hidden="true">${UI_ICONS[name]}</span>` : '';
 
@@ -405,15 +415,18 @@ DAYS.forEach((d,i) => { d.idx=i; d.parsed = d.items.map(parseItem); });
 const NON_PLACE_RE = /^(午餐|晚餐|早餐|除夕晚宴|第\s*\d+\s*晚|長榮\s*BR\d+|京成\s*Skyliner\s*\d+號|はくたか\s*\d+號|河口湖冬花火)$/;
 
 let plCurrentJa = '';
-function openPlaceModal(name, fallbackArea){
-  const info = PLACE_INFO[name] || {q: name + (fallbackArea ? ' ' + fallbackArea : ''), ja: name, ro: ''};
+function openPlaceModal(name, fallbackArea, extraNote = ''){
+  const rawName = String(name || '').trim();
+  const base = rawName.split(/[／/（(]/)[0].trim();
+  const info = PLACE_INFO[rawName] || PLACE_INFO[base] || {q: base + (fallbackArea ? ' ' + fallbackArea : ''), ja: base || rawName, ro: extraNote || ''};
+  const roText = info.ro || extraNote || '';
   plCurrentJa = info.ja;
-  $('#plZh').textContent = name;
+  $('#plZh').textContent = rawName;
   $('#plJa').textContent = info.ja;
-  $('#plRo').textContent = info.ro || '';
-  $('#plRo').style.display = info.ro ? 'block' : 'none';
+  $('#plRo').textContent = roText;
+  $('#plRo').style.display = roText ? 'block' : 'none';
   $('#plMapBtn').href = mapUrl(info.q);
-  $('#plSpeakBtn').style.display = name.includes('桃園機場') ? 'none' : 'inline-flex';
+  $('#plSpeakBtn').style.display = rawName.includes('桃園機場') ? 'none' : 'inline-flex';
   openModal('#placeModal');
 }
 $('#plSpeakBtn').addEventListener('click', () => speakJapanese(plCurrentJa));
@@ -433,6 +446,7 @@ function renderText(text, day){
   }).join('');
 }
 function fmtDate(d){ const [y,m,dd] = d.date.split('-'); return `${+m}/${+dd}（${d.wd}）`; }
+function dayChipLabel(d, i){ return `D${i + 1} ${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`; }
 
 function renderMealTiersHTML(meal, mapArea){
   return `<div class="tier-wrap">${meal.tiers.map(tb => {
@@ -442,7 +456,7 @@ function renderMealTiersHTML(meal, mapArea){
       <ul class="meal-list">${tb.list.map(r => `
         <li class="meal-item">
           <div class="meal-item-txt">
-            <b>${esc(r.name)}</b>
+            <button type="button" class="meal-place-btn" data-place-name="${esc(r.name)}" data-place-area="${esc(mapArea || '')}" data-place-note="${esc(r.note || '')}" title="點此查看日文店名與語音發音">${esc(r.name)}</button>
             ${r.note ? `<small>${esc(r.note)}</small>` : ''}
           </div>
           <a class="map-mini" href="${mapUrl(r.name.split(/[／/（(]/)[0].trim() + ' ' + mapArea)}" target="_blank" rel="noopener">${uiIcon('map')}<span>地圖 ↗</span></a>
@@ -450,6 +464,11 @@ function renderMealTiersHTML(meal, mapArea){
     </div>`;
   }).join('')}</div>`;
 }
+document.addEventListener('click', e => {
+  const btn = e.target.closest('.meal-place-btn');
+  if (!btn) return;
+  openPlaceModal(btn.dataset.placeName, btn.dataset.placeArea, btn.dataset.placeNote);
+});
 
 /* ---------- 日本時間 & 日期計算 ---------- */
 const DEMO_NOW = (() => { const q = new URLSearchParams(location.search).get('now'); if (!q) return 0; const t = Date.parse(q + '+09:00'); return isNaN(t) ? 0 : t - Date.now(); })();
@@ -562,13 +581,26 @@ $('#globalSearchBtn')?.addEventListener('click', () => openSearchModal());
 setTheme(store.get('theme', matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 
 let toastTimer = null;
-function showToast(msg){
+function showToast(msg, opts){
   const el = $('#toast');
   if (!el) return;
-  el.textContent = msg;
-  el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  if (opts && opts.actionLabel && typeof opts.onAction === 'function') {
+    el.classList.add('has-action');
+    el.innerHTML = `<span class="toast-msg">${esc(msg)}</span><button type="button" class="toast-act" id="toastActBtn">${esc(opts.actionLabel)}</button>`;
+    $('#toastActBtn')?.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      el.classList.remove('show');
+      opts.onAction();
+    }, { once: true });
+    el.classList.add('show');
+    toastTimer = setTimeout(() => el.classList.remove('show'), opts.duration || 5000);
+  } else {
+    el.classList.remove('has-action');
+    el.textContent = msg;
+    el.classList.add('show');
+    toastTimer = setTimeout(() => el.classList.remove('show'), (opts && opts.duration) || 2200);
+  }
 }
 
 /* =========================================================
@@ -660,6 +692,7 @@ function go(view, push=true){
   $('#subtabsMore').classList.toggle('show', parent === 'more');
   document.querySelectorAll('.subtabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.sub === view));
   if ($('#banner')) $('#banner').style.display = view === 'day' ? '' : 'none';
+  if ($('#tzFoot')) $('#tzFoot').hidden = !(view === 'day' || view === 'transit' || view === 'booking');
   document.body.classList.toggle('on-expense', view === 'expense');
   if (dirtyViews.has(view) || view === 'expense' || view === 'maps') renderViewByName(view);
   if (view === 'transit') requestAnimationFrame(() => { scrollActiveFilter('#transitDayFilters', false); syncHScrollFades($('#v-transit')); });
@@ -1238,13 +1271,13 @@ async function refreshMapOfflineStatus(){
 
   if (doneCount >= allUrls.length && allUrls.length > 0) {
     txt.textContent = `✓ 已完整離線快取（${doneCount} / ${allUrls.length} 張圖・約 ${totalMB} MB），無網路也能順暢查看`;
-    btn.textContent = '✓ 已全部離線（點此檢查更新）';
+    btn.innerHTML = `${uiIcon('check')}<span>已全部離線（檢查更新）</span>`;
   } else if (doneCount > 0) {
     txt.textContent = `已離線快取 ${doneCount} / ${allUrls.length} 張圖（${pct}%）· 建議行前於 Wi-Fi 下一次預載（約 ${totalMB} MB）`;
-    btn.textContent = `📥 下載剩餘離線圖（${allUrls.length - doneCount}）`;
+    btn.innerHTML = `${uiIcon('download')}<span>下載剩餘離線圖（${allUrls.length - doneCount}）</span>`;
   } else {
     txt.textContent = `尚未預載離線地圖 · 建議行前於 Wi-Fi 下按一鍵下載（約 ${totalMB} MB，不影響首屏速度）`;
-    btn.textContent = '📥 一鍵下載離線包';
+    btn.innerHTML = `${uiIcon('download')}<span>一鍵下載離線包</span>`;
   }
 
   document.querySelectorAll('[data-map-offline]').forEach(el => {
@@ -1319,7 +1352,7 @@ function renderMaps(){
   dayBase.forEach(m => catCounts[m.cat] = (catCounts[m.cat] || 0) + 1);
   if (state.mapCat !== 'all' && !(catCounts[state.mapCat] > 0)) state.mapCat = 'all';
 
-  const dayOpts = [['all', '全部'], ...DAYS.map((d, i) => [String(i + 1), `D${i + 1} ${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`])];
+  const dayOpts = [['all', '全部'], ...DAYS.map((d, i) => [String(i + 1), dayChipLabel(d, i)])];
   $('#mapDayFilters').innerHTML = dayOpts.map(([k, l]) => `<button type="button" data-md="${k}" aria-pressed="${state.mapDay === k}">${esc(l)}</button>`).join('');
   $('#mapDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapDay = b.dataset.md; renderMaps(); });
   scrollActiveFilter('#mapDayFilters');
@@ -1329,8 +1362,11 @@ function renderMaps(){
     ['all', `全部 (${dayBase.length})`, dayBase.length],
     ...catKeys.map(c => [c, `${MAP_CAT_ICONS[c]} ${c} (${catCounts[c] || 0})`, catCounts[c] || 0])
   ];
-  $('#mapCatFilters').innerHTML = catOpts.map(([k, l, cnt]) => `<button type="button" data-mc="${k}" class="${cnt === 0 ? 'is-zero' : ''}" aria-pressed="${state.mapCat === k}">${esc(l)}</button>`).join('');
-  $('#mapCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapCat = b.dataset.mc; renderMaps(); });
+  $('#mapCatFilters').innerHTML = catOpts.map(([k, l, cnt]) => {
+    const dis = cnt === 0 && k !== 'all';
+    return `<button type="button" data-mc="${k}" class="${dis ? 'is-zero' : ''}" ${dis ? 'disabled aria-disabled="true"' : ''} aria-pressed="${state.mapCat === k}">${esc(l)}</button>`;
+  }).join('');
+  $('#mapCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.mapCat = b.dataset.mc; renderMaps(); });
 
   const filtered = dayBase.filter(m => {
     if (state.mapCat !== 'all' && m.cat !== state.mapCat) return false;
@@ -1394,11 +1430,18 @@ function renderMaps(){
 
 $('#mapOfflineBtn')?.addEventListener('click', downloadAllMapsOffline);
 $('#toggleMqBtn')?.addEventListener('click', () => {
-  const wrap = $('#mqWrap');
+  const wrap = $('#mqWrap'), btn = $('#toggleMqBtn'), inp = $('#mq');
   if (!wrap) return;
-  wrap.hidden = !wrap.hidden;
-  if (!wrap.hidden) $('#mq')?.focus();
-  else { if ($('#mq')) $('#mq').value = ''; renderMaps(); }
+  const opening = wrap.hidden;
+  wrap.hidden = !opening;
+  btn?.classList.toggle('active', opening);
+  btn?.setAttribute('aria-expanded', String(opening));
+  if (opening) setTimeout(() => inp?.focus(), 30);
+  else {
+    const hadVal = !!(inp && inp.value);
+    if (inp) inp.value = '';
+    if (hadVal) renderMaps();
+  }
 });
 $('#mq')?.addEventListener('input', debounce(renderMaps, 120));
 $('#pwaGoMapsBtn')?.addEventListener('click', () => {
@@ -1410,12 +1453,12 @@ const hubState = { scene: 'all', q: '' };
 function renderPhraseHub(){
   const scenes = [
     ['all', `全部（${ALL_PHRASES.length}）`],
-    ['food', '🍽️ 餐廳'],
-    ['hotel', '🏨 飯店'],
-    ['transit', '🚆 交通'],
-    ['drive', '🚗 自駕'],
-    ['shop', '🛍️ 購物'],
-    ['help', '🆘 求助']
+    ['food', `${uiIcon('food')}<span>餐廳</span>`],
+    ['hotel', `${uiIcon('hotel')}<span>飯店</span>`],
+    ['transit', `${uiIcon('transit')}<span>交通</span>`],
+    ['drive', `${uiIcon('car')}<span>自駕</span>`],
+    ['shop', `${uiIcon('bag')}<span>購物</span>`],
+    ['help', `${uiIcon('alert')}<span>求助</span>`]
   ];
   $('#hubCats').innerHTML = scenes.map(([k,l]) => `<button type="button" data-hs="${k}" aria-pressed="${hubState.scene===k}">${l}</button>`).join('');
   $('#hubCats').querySelectorAll('button').forEach(b => b.onclick = () => { hubState.scene = b.dataset.hs; renderPhraseHub(); });
@@ -1435,12 +1478,19 @@ function renderPhraseHub(){
 
   $('#hubWrap').innerHTML = list.map(({p, idx}) => `
     <button type="button" class="phrase-card" data-hi="${idx}" title="點擊放大顯示">
-      <div class="scene-tag">${esc(p.sceneLabel)}</div>
+      <div class="phrase-card-top">
+        <span class="scene-tag">${esc(p.sceneLabel)}</span>
+        <span class="phrase-zoom-hint">${uiIcon('volume')}<span>放大發音</span></span>
+      </div>
       <div class="zh">${esc(p.zh)}</div>
       <div class="ja">${esc(p.ja)}</div>
       <div class="ro">${esc(p.ro)}</div>
     </button>`).join('') || '<div class="exp-empty">找不到符合關鍵字的日語會話，請清除搜尋或切換其他情境。</div>';
   $('#hubWrap').querySelectorAll('.phrase-card').forEach(b => b.onclick = () => openPhraseModal(ALL_PHRASES[+b.dataset.hi]));
+  requestAnimationFrame(() => {
+    scrollActiveFilter('#hubCats', false);
+    syncHScrollFades($('#phraseHubModal'));
+  });
 }
 function openPhraseHub(scene = 'all'){
   hubState.scene = scene;
@@ -1448,6 +1498,10 @@ function openPhraseHub(scene = 'all'){
   if ($('#hubSearch')) $('#hubSearch').value = '';
   renderPhraseHub();
   openModal('#phraseHubModal');
+  requestAnimationFrame(() => {
+    scrollActiveFilter('#hubCats', false);
+    syncHScrollFades($('#phraseHubModal'));
+  });
 }
 $('#phraseHubBtn').addEventListener('click', () => openPhraseHub('all'));
 bindModal('#phraseHubModal', '#closeHubBtn');
@@ -1642,8 +1696,11 @@ function renderDay(){
     ['transit', `<span class="u-ic" aria-hidden="true">${NAV_ICONS.transit}</span><span>交通 (${cTransit})</span>`, cTransit],
     ['food', `<span class="u-ic" aria-hidden="true">${NAV_ICONS.food}</span><span>餐食 (${cFood})</span>`, cFood]
   ];
-  $('#filters').innerHTML = fl.map(([k,l,cnt]) => `<button type="button" data-f="${k}" class="${cnt===0?'is-zero':''}" aria-pressed="${state.filter===k}">${l}</button>`).join('');
-  $('#filters').querySelectorAll('button').forEach(b => b.onclick = () => { state.filter = b.dataset.f; renderDay(); });
+  $('#filters').innerHTML = fl.map(([k,l,cnt]) => {
+    const dis = cnt === 0 && k !== 'all';
+    return `<button type="button" data-f="${k}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.filter===k}">${l}</button>`;
+  }).join('');
+  $('#filters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.filter = b.dataset.f; renderDay(); });
 
   // 一次性可點擊地名小提示（長輩防迷路）
   const tipBar = $('#placeTipBar');
@@ -1879,7 +1936,6 @@ function renderDay(){
       : `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/16/4410/13106/" target="_blank" rel="noopener">🌤️ 東京天氣 ↗</a>`;
 
   side += `<div class="box side-jump-box">
-    ${dayMaps.length ? `<button type="button" class="btn btn-sm" onclick="jumpToMapsDay(${dayNum})">${uiIcon('map')}<span>Day ${dayNum} 地圖與圖表（${dayMaps.length}）→</span></button>` : ''}
     ${dayTimetables.length ? `<button type="button" class="btn btn-sm" onclick="jumpToTimetableDay(${dayNum})">${uiIcon('clock')}<span>Day ${dayNum} 交通時刻表（${dayTimetables.length}）→</span></button>` : ''}
     ${dayBookings.length ? `<button type="button" class="btn btn-sm" onclick="jumpToBookingDay(${dayNum})">${uiIcon('ticket')}<span>今日相關預訂（${dayBookings.length}）→</span></button>` : ''}
     ${wxLink}
@@ -2066,11 +2122,11 @@ function renderBookings(){
     <div class="page-hero bk-hero">
       <div class="bk-hero-top">
         <div>
-          <h2 class="bk-hero-title">🎟️ 訂票提醒 · 已訂 <b>${doneCnt} / ${activeTotal}</b> 項（${pct}%）</h2>
+          <h2 class="bk-hero-title">${uiIcon('ticket')}<span>訂票進度 · <b>${doneCnt} / ${activeTotal}</b>（${pct}%）</span></h2>
           <div class="bk-hero-sub"><span>🔥 待訂 ${openWaitCnt} · ⏳ 即將 ${upcomingCnt}${skippedCnt ? ` · 🚫 免訂 ${skippedCnt}` : ''} · 台／日時間</span>${cloudSync.pillHtml()}</div>
         </div>
         <div class="bk-hero-actions">
-          <button type="button" class="hero-pill-btn ${bqActive ? 'active' : ''}" id="toggleBqBtn">${uiIcon('search')}<span>搜尋</span></button>
+          <button type="button" class="hero-pill-btn ${bqActive ? 'active' : ''}" id="toggleBqBtn" aria-expanded="${bqOpen}" aria-controls="bqWrap">${uiIcon('search')}<span>搜尋</span></button>
           <button type="button" class="hero-pill-btn" id="exportIcsBtn">${uiIcon('download')}<span>匯出 .ics</span></button>
         </div>
       </div>
@@ -2085,8 +2141,16 @@ function renderBookings(){
     if (!wrap || !inp || !btn) return;
     const opening = wrap.hidden;
     wrap.hidden = !opening;
-    btn.classList.toggle('active', opening || !!inp.value.trim());
-    if (opening) setTimeout(() => inp.focus(), 30);
+    btn.setAttribute('aria-expanded', String(opening));
+    if (opening){
+      btn.classList.add('active');
+      setTimeout(() => inp.focus(), 30);
+    } else {
+      const hadVal = !!inp.value;
+      inp.value = '';
+      btn.classList.remove('active');
+      if (hadVal) renderBookings();
+    }
   };
 
   const stOpts = [
@@ -2096,8 +2160,11 @@ function renderBookings(){
     ['done', `✅ 已訂 (${doneCnt})`, doneCnt]
   ];
   if (skippedCnt > 0) stOpts.push(['skipped', `🚫 免預訂 (${skippedCnt})`, skippedCnt]);
-  $('#bookingStatusFilters').innerHTML = stOpts.map(([k,l,cnt]) => `<button type="button" data-bs="${k}" class="${cnt===0 && k!=='all'?'is-zero':''}" aria-pressed="${state.bookingStatus===k}">${esc(l)}</button>`).join('');
-  $('#bookingStatusFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingStatus = b.dataset.bs; renderBookings(); });
+  $('#bookingStatusFilters').innerHTML = stOpts.map(([k,l,cnt]) => {
+    const dis = cnt === 0 && k !== 'all';
+    return `<button type="button" data-bs="${k}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.bookingStatus===k}">${esc(l)}</button>`;
+  }).join('');
+  $('#bookingStatusFilters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.bookingStatus = b.dataset.bs; renderBookings(); });
 
   const statusBase = BOOKINGS.filter(b => {
     if (state.bookingDay !== 'all' && !b.days.includes(+state.bookingDay)) return false;
@@ -2117,9 +2184,10 @@ function renderBookings(){
   $('#bookingCatFilters').innerHTML = cats.map(c => {
     const cnt = c === 'all' ? statusBase.length : (bkCatCounts[c] || 0);
     const lbl = c === 'all' ? `全部類別 (${cnt})` : `${c} (${cnt})`;
-    return `<button type="button" data-bc="${c}" class="${cnt===0?'is-zero':''}" aria-pressed="${state.bookingCat===c}">${esc(lbl)}</button>`;
+    const dis = cnt === 0 && c !== 'all';
+    return `<button type="button" data-bc="${c}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.bookingCat===c}">${esc(lbl)}</button>`;
   }).join('');
-  $('#bookingCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingCat = b.dataset.bc; renderBookings(); });
+  $('#bookingCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.bookingCat = b.dataset.bc; renderBookings(); });
 
   const filtered = statusBase.filter(b => {
     if (state.bookingCat !== 'all' && b.cat !== state.bookingCat) return false;
@@ -2265,7 +2333,7 @@ function buildQuickScheduleTable(dayFilter = state.transitDay){
     : QUICK_SCHEDULES;
   const titleEl = $('#quickTtTitle');
   const subEl = $('#quickTtSub');
-  if (titleEl) titleEl.textContent = targetDay ? `⚡ Day ${targetDay} 離線班次速查` : '⚡ 10 天離線班次速查表';
+  if (titleEl) titleEl.innerHTML = targetDay ? `${uiIcon('bolt')}<span>Day ${targetDay} 離線班次速查</span>` : `${uiIcon('bolt')}<span>10 天離線班次速查表</span>`;
   if (subEl) subEl.textContent = targetDay ? '主班次・備案・月台（無網路可查）' : '主班次・備案・月台（無網路可查）';
 
   if (!rows.length) {
@@ -2340,10 +2408,13 @@ function renderTimetables(){
     ['all', `全部 (${dayBase.length})`, dayBase.length],
     ...Object.keys(TT_CAT_ICONS).map(c => [c, `${TT_CAT_ICONS[c]} ${c} (${catCounts[c]||0})`, catCounts[c]||0])
   ];
-  $('#transitCatFilters').innerHTML = catOpts.map(([k,l,cnt]) => `<button type="button" data-tc="${k}" class="${cnt===0?'is-zero':''}" aria-pressed="${state.transitCat===k}">${esc(l)}</button>`).join('');
-  $('#transitCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.transitCat = b.dataset.tc; renderTimetables(); });
+  $('#transitCatFilters').innerHTML = catOpts.map(([k,l,cnt]) => {
+    const dis = cnt === 0 && k !== 'all';
+    return `<button type="button" data-tc="${k}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.transitCat===k}">${esc(l)}</button>`;
+  }).join('');
+  $('#transitCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.transitCat = b.dataset.tc; renderTimetables(); });
 
-  const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i+1), `${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`])];
+  const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i+1), dayChipLabel(d, i)])];
   $('#transitDayFilters').innerHTML = dayOpts.map(([k,l]) => `<button type="button" data-td="${k}" aria-pressed="${state.transitDay===k}">${esc(l)}</button>`).join('');
   $('#transitDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.transitDay = b.dataset.td; renderTimetables(); });
   scrollActiveFilter('#transitDayFilters');
@@ -2357,7 +2428,7 @@ function renderTimetables(){
     return true;
   });
 
-  if ($('#transitCount')) $('#transitCount').textContent = `顯示 ${filtered.length} / ${TIMETABLES.length}`;
+  if ($('#transitCount')) $('#transitCount').textContent = `顯示 ${filtered.length} / ${TIMETABLES.length} 條路線`;
 
   $('#transitGrid').innerHTML = filtered.map(t => {
     const isPdf = /\.pdf($|\?)/i.test(t.url);
@@ -2454,7 +2525,7 @@ bindModal('#phraseModal', '#closeModalBtn', () => { if ('speechSynthesis' in win
 
 function renderFood(){
   const q = ($('#fq')?.value || '').trim().toLowerCase();
-  const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i), `${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`])];
+  const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i), dayChipLabel(d, i)])];
   $('#foodDayFilters').innerHTML = dayOpts.map(([k,l]) => `<button type="button" data-fd="${k}" aria-pressed="${state.foodDay===k}">${esc(l)}</button>`).join('');
   $('#foodDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.foodDay = b.dataset.fd; renderFood(); });
   scrollActiveFilter('#foodDayFilters');
@@ -2484,8 +2555,11 @@ function renderFood(){
     ['C', `C 級快餐 (${tierCounts.C})`, tierCounts.C],
     ['tablet', `${uiIcon('tablet')}<span>中文點餐 (${tierCounts.tablet})</span>`, tierCounts.tablet]
   ];
-  $('#foodTierFilters').innerHTML = tierOpts.map(([k,l,cnt]) => `<button type="button" data-ft="${k}" class="${cnt===0 && k!=='all'?'is-zero':''}" aria-pressed="${state.foodTier===k}">${l}</button>`).join('');
-  $('#foodTierFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.foodTier = b.dataset.ft; renderFood(); });
+  $('#foodTierFilters').innerHTML = tierOpts.map(([k,l,cnt]) => {
+    const dis = cnt === 0 && k !== 'all';
+    return `<button type="button" data-ft="${k}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.foodTier===k}">${l}</button>`;
+  }).join('');
+  $('#foodTierFilters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.foodTier = b.dataset.ft; renderFood(); });
 
   const cards = [];
   DAYS.forEach((d,i) => {
@@ -2517,7 +2591,7 @@ function renderFood(){
     });
   });
 
-  if ($('#foodCount')) $('#foodCount').textContent = `顯示 ${cards.length} / ${totalMealsAll} 餐`;
+  if ($('#foodCount')) $('#foodCount').textContent = `顯示 ${cards.length} / ${totalMealsAll} 餐推薦`;
   $('#foodGrid').classList.toggle('food-single', cards.length === 1);
   $('#foodGrid').innerHTML = cards.join('') || '<div class="box">沒有符合篩選條件的推薦餐廳，請嘗試切換篩選或清除關鍵字。</div>';
   requestAnimationFrame(() => syncHScrollFades($('#v-food')));
@@ -2626,21 +2700,56 @@ function renderHotels(){
 /* =========================================================
    旅遊建議攜帶物品 ＆ 自訂清單（住宿＆資訊子分頁）
    ========================================================= */
-function renderChecks(){
+function loadCustomChecks(){
+  const raw = store.get('custom_chk', []);
+  if (!Array.isArray(raw)) return [];
+  let changed = false;
+  let chkChanged = false;
   const done = store.get('chk', {});
-  const custom = store.get('custom_chk', []);
+  const items = raw.map((it, j) => {
+    if (typeof it === 'string'){
+      changed = true;
+      const id = `c_${Date.now().toString(36)}_${j}_${Math.random().toString(36).slice(2, 6)}`;
+      const oldKey = `c-${j}`;
+      if (oldKey in done){
+        done[id] = !!done[oldKey];
+        delete done[oldKey];
+        chkChanged = true;
+      }
+      return { id, text: it };
+    }
+    if (it && typeof it === 'object' && it.text){
+      if (!it.id || !/^c_[a-zA-Z0-9_-]+$/.test(it.id)){
+        changed = true;
+        return { id: `c_${Date.now().toString(36)}_${j}_${Math.random().toString(36).slice(2, 6)}`, text: String(it.text) };
+      }
+      return { id: it.id, text: String(it.text) };
+    }
+    changed = true;
+    return null;
+  }).filter(Boolean);
+  if (changed) store.set('custom_chk', items);
+  if (chkChanged) store.set('chk', done);
+  return items;
+}
+
+function renderChecks(){
+  const custom = loadCustomChecks();
+  const done = store.get('chk', {});
   const groups = [];
 
   groups.push({
-    title:'🎒 建議攜帶物品',
+    icon: uiIcon('backpack'),
+    title: '建議攜帶物品',
     open: true,
     items: PACKING.map((t,j) => ({id:`p${j}`, t}))
   });
   if (custom.length){
     groups.push({
-      title:'⭐ 自訂攜帶與待辦項目',
+      icon: uiIcon('bag'),
+      title: '自訂攜帶與待辦項目',
       open: true,
-      items: custom.map((t,j) => ({id:`c-${j}`, t, customIdx: j}))
+      items: custom.map(it => ({id: it.id, t: it.text, customId: it.id}))
     });
   }
 
@@ -2654,14 +2763,14 @@ function renderChecks(){
     const isOpen = g.open || state.onlyUnchecked;
     return `<div class="box"><details class="pack-details" ${isOpen ? 'open' : ''}>
       <summary>
-        <span>${esc(g.title)}</span>
+        <span style="display:inline-flex;align-items:center;gap:.35rem">${g.icon || ''}<span>${esc(g.title)}</span></span>
         <span class="pill ${doneCnt===g.items.length?'done':''}">${doneCnt} / ${g.items.length}</span>
       </summary>
       <div class="pack-list">${visibleItems.map(it =>
         `<label class="check ${done[it.id]?'done':''}">
-          <input type="checkbox" data-id="${it.id}" ${done[it.id]?'checked':''}>
+          <input type="checkbox" data-id="${esc(it.id)}" ${done[it.id]?'checked':''}>
           <span>${esc(it.t)}</span>
-          ${it.customIdx !== undefined ? `<button type="button" class="del-btn" data-del="${it.customIdx}" aria-label="刪除此自訂項目" title="刪除此自訂項目">${uiIcon('trash')}</button>` : ''}
+          ${it.customId ? `<button type="button" class="del-btn" data-del-id="${esc(it.customId)}" aria-label="刪除此自訂項目" title="刪除此自訂項目">${uiIcon('trash')}</button>` : ''}
         </label>`).join('')}</div>
     </details></div>`;
   }).join('') || '<div class="box">🎉 太棒了！所有攜帶物品皆已打包完成！</div>';
@@ -2681,13 +2790,37 @@ function renderChecks(){
     if (state.onlyUnchecked) renderChecks();
     else { inp.closest('.check').classList.toggle('done', inp.checked); upd(); }
   });
-  $('#checks').querySelectorAll('[data-del]').forEach(btn => btn.onclick = e => {
+  $('#checks').querySelectorAll('[data-del-id]').forEach(btn => btn.onclick = e => {
     e.preventDefault();
-    const idx = +btn.dataset.del;
-    const arr = store.get('custom_chk', []);
-    arr.splice(idx, 1);
+    const delId = btn.dataset.delId;
+    const arr = loadCustomChecks();
+    const pos = arr.findIndex(x => x.id === delId);
+    if (pos < 0) return;
+    const [removed] = arr.splice(pos, 1);
+    const s = store.get('chk', {});
+    const wasDone = !!s[delId];
+    delete s[delId];
     store.set('custom_chk', arr);
+    store.set('chk', s);
     renderChecks();
+    showToast(`已刪除「${removed.text}」`, {
+      duration: 5000,
+      actionLabel: '復原',
+      onAction: () => {
+        const curArr = loadCustomChecks();
+        if (!curArr.some(x => x.id === removed.id)){
+          curArr.splice(Math.min(pos, curArr.length), 0, removed);
+          store.set('custom_chk', curArr);
+        }
+        if (wasDone){
+          const curChk = store.get('chk', {});
+          curChk[removed.id] = true;
+          store.set('chk', curChk);
+        }
+        renderChecks();
+        showToast('已復原自訂項目');
+      }
+    });
   });
   upd();
 }
@@ -2696,8 +2829,9 @@ $('#addCustomChkBtn').onclick = () => {
   const inp = $('#customChkInput');
   const v = inp.value.trim();
   if (!v) return;
-  const arr = store.get('custom_chk', []);
-  arr.push(v);
+  const arr = loadCustomChecks();
+  const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  arr.push({ id, text: v });
   store.set('custom_chk', arr);
   inp.value = '';
   renderChecks();
@@ -2713,7 +2847,7 @@ $('#resetChk').onclick = async () => {
   });
   if (ok){
     const s = store.get('chk', {});
-    Object.keys(s).forEach(k => { if (/^(p\d+|c-\d+)$/.test(k)) delete s[k]; });
+    Object.keys(s).forEach(k => { if (/^(p\d+|c[-_][a-zA-Z0-9_-]+)$/.test(k)) delete s[k]; });
     store.set('chk', s);
     renderChecks();
     showToast('已重設攜帶物品勾選紀錄');
@@ -2903,7 +3037,7 @@ const cloudSync = (() => {
     });
   }
 
-  const isLocalOnlyStateKey = fk => fk === 'custom_chk' || /^chk:(p\d+|c-\d+|d\d+-\d+)$/.test(fk);
+  const isLocalOnlyStateKey = fk => fk === 'custom_chk' || /^chk:(p\d+|c[-_][a-zA-Z0-9_-]+|d\d+-\d+)$/.test(fk);
 
   async function pushPending(){
     const { room } = getCfg();
@@ -3210,7 +3344,7 @@ function renderInfo(){
   <div class="box" id="cloudSyncCard"><h3>${uiIcon('cloud')}<span>家族雲端同步（訂票與記帳）</span></h3>
     <div class="cloud-box">
       <div id="cloudStatusText" style="font-weight:700">${esc(cloudSync.statusSummary())}</div>
-      ${fb.projectId ? '' : '<div style="font-size:.8rem;color:var(--muted)">💡 需先於下方「Firebase 設定」填入 Project ID（或寫入 app.js），即可啟用多人即時雲端合併同步。</div>'}
+      ${fb.projectId ? '' : '<div style="font-size:.8rem;color:var(--muted)">💡 需先於「開發者進階設定」填入 Firebase Project ID，即可啟用多人即時雲端同步；無網路時可用下方離線代碼與家人手動傳送。</div>'}
     </div>
     ${fb.room ? `
       <div class="info-btn-row">
@@ -3225,14 +3359,9 @@ function renderInfo(){
       </div>
     `}
     <details class="collapsible" style="margin-top:.55rem">
-      <summary style="font-size:.84rem;font-weight:700;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:.35rem">${uiIcon('settings')}<span>Firebase 設定 ＆ 無網路離線代碼備援</span></span></summary>
+      <summary style="font-size:.84rem;font-weight:700;color:var(--primary)"><span style="display:inline-flex;align-items:center;gap:.35rem">${uiIcon('copy')}<span>無網路離線代碼備援（LINE 貼上同步）</span></span></summary>
       <div style="margin-top:.5rem;display:grid;gap:.45rem">
-        <div class="cloud-row">
-          <input id="fbProjInp" class="cloud-inp" type="text" value="${esc(fb.projectId)}" placeholder="Firebase Project ID（必填）" aria-label="Firebase Project ID" autocomplete="off">
-          <input id="fbKeyInp" class="cloud-inp" type="text" value="${esc(fb.apiKey)}" placeholder="Web API Key（選填）" aria-label="Firebase Web API Key" autocomplete="off">
-          <button type="button" class="btn btn-sm" id="saveFbCfgBtn">${uiIcon('check')}<span>儲存</span></button>
-        </div>
-        <div class="info-btn-row" style="padding-top:.35rem;border-top:1px dashed var(--line)">
+        <div class="info-btn-row">
           <button type="button" class="btn btn-sm" id="exportSyncBtn">${uiIcon('copy')}<span>複製離線代碼</span></button>
           <button type="button" class="btn btn-sm" id="toggleImportSyncBtn">${uiIcon('upload')}<span>匯入離線代碼</span></button>
         </div>
@@ -3242,6 +3371,16 @@ function renderInfo(){
             <button type="button" class="btn primary btn-sm" id="applySyncBtn">${uiIcon('check')}<span>確認套用</span></button>
             <button type="button" class="btn btn-sm" id="cancelSyncBtn">取消</button>
           </div>
+        </div>
+      </div>
+    </details>
+    <details class="collapsible dev-adv-details" style="margin-top:.45rem">
+      <summary style="font-size:.8rem;font-weight:700;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:.35rem">${uiIcon('settings')}<span>開發者進階設定（Firebase 專案金鑰）</span></span></summary>
+      <div style="margin-top:.5rem;display:grid;gap:.45rem">
+        <div class="cloud-row">
+          <input id="fbProjInp" class="cloud-inp" type="text" value="${esc(fb.projectId)}" placeholder="Firebase Project ID（必填）" aria-label="Firebase Project ID" autocomplete="off">
+          <input id="fbKeyInp" class="cloud-inp" type="text" value="${esc(fb.apiKey)}" placeholder="Web API Key（選填）" aria-label="Firebase Web API Key" autocomplete="off">
+          <button type="button" class="btn btn-sm" id="saveFbCfgBtn">${uiIcon('check')}<span>儲存</span></button>
         </div>
       </div>
     </details></div>
@@ -3506,7 +3645,7 @@ if (backTopBtn){
     backTopBtn.classList.toggle('show', show);
     backTopBtn.classList.remove('is-idle');
     clearTimeout(btIdleTimer);
-    if (show) btIdleTimer = setTimeout(() => backTopBtn.classList.add('is-idle'), 2500);
+    if (show) btIdleTimer = setTimeout(() => backTopBtn.classList.add('is-idle'), 1300);
   };
   window.addEventListener('scroll', syncBackTop, {passive:true});
   backTopBtn.addEventListener('click', () => window.scrollTo({top:0, behavior:'smooth'}));
@@ -3844,10 +3983,15 @@ function openExpModal(editId = null){
   if (expState.prefillJpy !== null) expState.prefillJpy = null;
   expState.cur = formCur;
 
+  const orderedCats = expOrderedCats();
+  const selCatIdx = orderedCats.indexOf(formCat);
+  if (selCatIdx >= 6) orderedCats.splice(5, 0, orderedCats.splice(selCatIdx, 1)[0]);
+  const extraCatCount = Math.max(0, orderedCats.length - 6);
+
   $('#expModalTitle').textContent = editing ? '編輯記帳' : '新增記帳';
   $('#expModalSaveBtn').innerHTML = `${uiIcon('check')}<span>${editing ? '更新' : '儲存'}</span>`;
   body.innerHTML = `
-    <form id="expForm" class="exp-form-v2">
+    <form id="expForm" class="exp-form-v2" novalidate>
       <!-- 1. 金額與幣別置頂（黃金動線） -->
       <div class="exp-amt-hero">
         <div class="exp-amt-wrap">
@@ -3855,14 +3999,16 @@ function openExpModal(editId = null){
             <button type="button" data-cur="JPY" aria-pressed="${formCur === 'JPY'}">¥ 日幣</button>
             <button type="button" data-cur="TWD" aria-pressed="${formCur === 'TWD'}">$ 台幣</button>
           </div>
-          <input id="expJpy" type="number" inputmode="decimal" min="1" step="any" value="${esc(String(formAmt))}" placeholder="${formCur === 'JPY' ? '輸入日幣金額' : '輸入台幣金額'}" enterkeyhint="done" required aria-label="金額">
+          <input id="expJpy" type="number" inputmode="decimal" min="1" step="any" value="${esc(String(formAmt))}" placeholder="${formCur === 'JPY' ? '輸入日幣金額' : '輸入台幣金額'}" enterkeyhint="done" required aria-label="金額" aria-describedby="expAmtErr">
         </div>
         <div class="exp-conv-preview" id="expConvPreview"></div>
+        <div class="exp-field-err" id="expAmtErr" role="alert" hidden></div>
       </div>
 
-      <!-- 2. 常用類別晶片（自動依頻率前排） -->
+      <!-- 2. 常用類別晶片（預設前 6 項，點擊展開全部） -->
       <div class="exp-chips" id="expChips" aria-label="選擇類別">
-        ${expOrderedCats().map(c => `<button type="button" data-v="${esc(c)}" aria-pressed="${formCat === c}">${esc(c)}</button>`).join('')}
+        ${orderedCats.map((c, idx) => `<button type="button" data-v="${esc(c)}" aria-pressed="${formCat === c}"${idx >= 6 ? ' class="exp-cat-extra" hidden' : ''}>${esc(c)}</button>`).join('')}
+        ${extraCatCount > 0 ? `<button type="button" class="exp-cat-more" id="expMoreCatsBtn" aria-expanded="false">更多類別（+${extraCatCount}）</button>` : ''}
       </div>
 
       <!-- 3. 項目說明（選填全寬） -->
@@ -3881,13 +4027,14 @@ function openExpModal(editId = null){
             <span class="exp-mini-lbl">分攤</span>
             <span class="exp-quick-split">
               <button type="button" id="expSplitAll">全選</button>
-              ${m.length >= 4 ? `<button type="button" id="expSplitAdults">前4</button>` : ''}
+              ${m.length >= 4 ? `<button type="button" id="expSplitAdults">大人 4 位</button>` : ''}
               <button type="button" id="expSplitNone">清除</button>
             </span>
           </div>
-          <div class="exp-member-pills" id="expWho">
+          <div class="exp-member-pills" id="expWho" aria-describedby="expSplitErr">
             ${m.map(n => `<button type="button" data-s="${esc(n)}" aria-pressed="${formSplit.includes(n)}">${esc(n)}</button>`).join('')}
           </div>
+          <div class="exp-field-err" id="expSplitErr" role="alert" hidden></div>
         </div>
       </div>
 
@@ -3905,9 +4052,23 @@ function openExpModal(editId = null){
       <button type="submit" hidden aria-hidden="true"></button>
     </form>`;
 
+  const amtHero = body.querySelector('.exp-amt-hero');
+  const amtInp = $('#expJpy');
+  const amtErr = $('#expAmtErr');
+  const whoBox = $('#expWho');
+  const splitErr = $('#expSplitErr');
+  const clearAmtErr = () => {
+    amtHero?.classList.remove('is-invalid');
+    if (amtErr) amtErr.hidden = true;
+  };
+  const clearSplitErr = () => {
+    whoBox?.classList.remove('is-invalid');
+    if (splitErr) splitErr.hidden = true;
+  };
+
   const updatePreview = () => {
     const pv = $('#expConvPreview'); if (!pv) return;
-    const raw = parseFloat($('#expJpy')?.value);
+    const raw = parseFloat(amtInp?.value);
     if (!raw || raw <= 0){ pv.textContent = ''; return; }
     const splitCnt = body.querySelectorAll('#expWho button[aria-pressed="true"]').length;
     const twdTotal = expState.cur === 'JPY' ? Math.round(raw * rate) : Math.round(raw);
@@ -3918,18 +4079,25 @@ function openExpModal(editId = null){
     pv.textContent = conv + each;
   };
   updatePreview();
-  body.querySelectorAll('#expChips button').forEach(b => b.onclick = () => {
+  body.querySelectorAll('#expChips button[data-v]').forEach(b => b.onclick = () => {
     expState.selectedCat = b.dataset.v;
-    body.querySelectorAll('#expChips button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    body.querySelectorAll('#expChips button[data-v]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  $('#expMoreCatsBtn')?.addEventListener('click', () => {
+    body.querySelectorAll('#expChips button.exp-cat-extra').forEach(x => { x.hidden = false; });
+    const moreBtn = $('#expMoreCatsBtn');
+    if (moreBtn){
+      moreBtn.setAttribute('aria-expanded', 'true');
+      moreBtn.hidden = true;
+    }
   });
   body.querySelectorAll('#expCurSeg button').forEach(b => b.onclick = () => {
     expState.cur = b.dataset.cur;
     body.querySelectorAll('#expCurSeg button').forEach(x => x.setAttribute('aria-pressed', x === b));
-    const inp = $('#expJpy');
-    if (inp) inp.placeholder = expState.cur === 'JPY' ? '輸入日幣金額' : '輸入台幣金額';
+    if (amtInp) amtInp.placeholder = expState.cur === 'JPY' ? '輸入日幣金額' : '輸入台幣金額';
     updatePreview();
   });
-  $('#expJpy')?.addEventListener('input', updatePreview);
+  amtInp?.addEventListener('input', () => { clearAmtErr(); updatePreview(); });
 
   body.querySelectorAll('#expMethodGroup button').forEach(b => b.onclick = () => {
     expState.method = b.dataset.m;
@@ -3945,6 +4113,7 @@ function openExpModal(editId = null){
 
   const syncSplitState = () => {
     expState.selectedSplit = [...body.querySelectorAll('#expWho button[aria-pressed="true"]')].map(b => b.dataset.s);
+    if (expState.selectedSplit.length) clearSplitErr();
     updatePreview();
   };
   body.querySelectorAll('#expWho button').forEach(b => b.onclick = () => {
@@ -3957,11 +4126,25 @@ function openExpModal(editId = null){
 
   $('#expForm')?.addEventListener('submit', ev => {
     ev.preventDefault();
-    const rawAmt = parseFloat($('#expJpy').value);
-    if (!rawAmt || rawAmt <= 0) return showToast('請輸入正確金額');
+    const rawAmt = parseFloat(amtInp.value);
+    if (!rawAmt || rawAmt <= 0){
+      amtHero?.classList.add('is-invalid');
+      if (amtErr){ amtErr.textContent = '請輸入大於 0 的金額'; amtErr.hidden = false; }
+      amtInp?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      amtInp?.focus();
+      return;
+    }
+    clearAmtErr();
     const split = [...body.querySelectorAll('#expWho button[aria-pressed="true"]')].map(b => b.dataset.s);
-    if (!split.length) return showToast('請至少選一位分攤成員');
-    const cat = body.querySelector('#expChips button[aria-pressed="true"]')?.dataset.v || expState.selectedCat;
+    if (!split.length){
+      whoBox?.classList.add('is-invalid');
+      if (splitErr){ splitErr.textContent = '請至少選一位分攤成員'; splitErr.hidden = false; }
+      whoBox?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      whoBox?.querySelector('button')?.focus();
+      return;
+    }
+    clearSplitErr();
+    const cat = body.querySelector('#expChips button[data-v][aria-pressed="true"]')?.dataset.v || expState.selectedCat;
     const desc = $('#expDesc').value.trim() || cat.replace(/^\S+\s*/, '');
     const jpy = expState.cur === 'TWD' ? Math.round(rawAmt / rate) : Math.round(rawAmt);
     const now = Date.now();
@@ -4079,8 +4262,9 @@ function renderExp(){
           <div class="exp-card-hd" style="margin-bottom:.4rem">
             <h3 style="margin:0;font-size:.98rem">📒 花費明細</h3>
             <div style="display:flex;gap:.3rem;align-items:center">
+              <button type="button" class="exp-ghost-btn exp-mob-members-btn" id="expNamesQuick">${uiIcon('users')}<span>成員</span></button>
               <button type="button" class="exp-ghost-btn" id="expResetFilter" hidden>${uiIcon('close')}<span>清除</span></button>
-              <button type="button" class="exp-ghost-btn" id="expToggleFilter">${uiIcon('filter')}<span>篩選</span></button>
+              <button type="button" class="exp-ghost-btn" id="expToggleFilter"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('filter')}<span>篩選</span></button>
             </div>
           </div>
 
@@ -4189,12 +4373,12 @@ function renderExp(){
 
         <!-- 去卡片化的輕量匯出與管理工具列 -->
         <div class="exp-tools-bar">
-          <button type="button" id="expCopy">${uiIcon('copy')}<span>結算</span></button>
-          <button type="button" id="expCsv">${uiIcon('download')}<span>匯出</span></button>
+          <button type="button" id="expCopy"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('copy')}<span>結算</span></button>
+          <button type="button" id="expCsv"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('download')}<span>匯出</span></button>
           <button type="button" id="expImportCsv">${uiIcon('upload')}<span>匯入</span></button>
           <input type="file" id="expCsvFile" accept=".csv,text/csv" hidden>
           <button type="button" id="expNames">${uiIcon('users')}<span>成員</span></button>
-          <button type="button" id="expClear">${uiIcon('trash')}<span>清空</span></button>
+          <button type="button" id="expClear"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('trash')}<span>清空</span></button>
         </div>
       </aside>
     </div>
@@ -4323,7 +4507,7 @@ function renderExp(){
         </div>`;
       }).join('') : `<div class="exp-empty">
         <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點一下馬上開始自動分帳！'}</div>
-        ${!list.length ? `<button type="button" class="btn cta" id="expEmptyAddBtn" style="margin-top:.65rem">${uiIcon('plus')}<span>新增第一筆記帳</span></button>` : ''}
+        ${!list.length ? `<button type="button" class="btn btn-sm" id="expEmptyAddBtn" style="margin-top:.65rem">${uiIcon('plus')}<span>新增第一筆記帳</span></button>` : ''}
       </div>`}
       ${sortedGroupKeys.length ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可編輯或刪除</div>` : ''}
     `;
@@ -4374,7 +4558,23 @@ function renderExp(){
         cloudSync.recordExpense(raw[pos]);
       }
       renderExp();
-      showToast('🗑️ 已刪除');
+      showToast(`已刪除「${item?.desc || '記帳'}」`, {
+        duration: 5000,
+        actionLabel: '復原',
+        onAction: () => {
+          if (!item) return;
+          const curRaw = EXP.rawList();
+          const curPos = curRaw.findIndex(x => x.id === id);
+          if (curPos >= 0) {
+            const restored = { ...curRaw[curPos], deleted: false, updatedAt: Date.now() };
+            curRaw[curPos] = restored;
+            EXP.saveRaw(curRaw);
+            cloudSync.recordExpense(restored);
+            renderExp();
+            showToast('已復原記帳項目');
+          }
+        }
+      });
     });
   };
   updateLedgerDynamic();
@@ -4537,16 +4737,18 @@ function renderExp(){
   };
 
   // Manage members
-  $('#expNames').onclick = async () => {
+  const openManageMembers = async () => {
     const nextMembers = await openMembersDialog(m);
     if (nextMembers && nextMembers.length){
       store.set('exp_members', nextMembers);
       cloudSync.recordKey('exp_members', nextMembers);
       expState.selectedSplit = null;
       renderExp();
-      showToast('👥 已更新成員名單');
+      showToast('已更新成員名單');
     }
   };
+  $('#expNames').onclick = openManageMembers;
+  if ($('#expNamesQuick')) $('#expNamesQuick').onclick = openManageMembers;
 
   // Clear all
   $('#expClear').onclick = async () => {
@@ -4579,14 +4781,25 @@ $('#calcToExpBtn')?.addEventListener('click', () => {
   setTimeout(() => openExpModal(null), 50);
 });
 
-[['#toggleTqBtn','#tqWrap','#tq'], ['#toggleFqBtn','#fqWrap','#fq']].forEach(([btnSel, wrapSel, inpSel]) => {
+[
+  ['#toggleTqBtn','#tqWrap','#tq', renderTimetables],
+  ['#toggleFqBtn','#fqWrap','#fq', renderFood]
+].forEach(([btnSel, wrapSel, inpSel, rerender]) => {
   const btn = $(btnSel), wrap = $(wrapSel), inp = $(inpSel);
   if (!btn || !wrap || !inp) return;
   btn.onclick = () => {
     const opening = wrap.hidden;
     wrap.hidden = !opening;
-    btn.classList.toggle('active', opening || !!inp.value.trim());
-    if (opening) setTimeout(() => inp.focus(), 30);
+    btn.setAttribute('aria-expanded', String(opening));
+    if (opening){
+      btn.classList.add('active');
+      setTimeout(() => inp.focus(), 30);
+    } else {
+      const hadVal = !!inp.value;
+      inp.value = '';
+      btn.classList.remove('active');
+      if (hadVal && typeof rerender === 'function') rerender();
+    }
   };
   inp.addEventListener('input', () => {
     btn.classList.toggle('active', !wrap.hidden || !!inp.value.trim());
