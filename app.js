@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v72',
+  version: 'v73',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -149,7 +149,21 @@ const UI_ICONS = {
   bolt: '<svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5h6.5L10 22l9.5-12H13V2z"/></svg>',
   list: '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
   card: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>',
-  chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>'
+  chart: '<svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>',
+  plane: '<svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
+  bus: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16M8.5 14h.01M15.5 14h.01M7 17v2.5M17 17v2.5"/></svg>',
+  building: '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7.5h1M14 7.5h1M9 11.5h1M14 11.5h1M9 15.5h6v5.5"/></svg>',
+  flame: '<svg viewBox="0 0 24 24"><path d="M12 2.5c2 3 4.5 5 4.5 8.5a4.5 4.5 0 0 1-9 0c0-1.8.8-3.4 2-4.6 0 1.4.8 2.2 1.5 2.6-.2-2 .2-4.5 1-6.5z"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.5-3 8.2-7 9.5-4-1.3-7-5-7-9.5V6l7-3z"/></svg>',
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 7.5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z"/><path d="M18 11l4-2.5v7L18 13"/></svg>',
+  mountain: '<svg viewBox="0 0 24 24"><path d="M3 19l6.5-11 4 6.5 2.5-3.5L21 19H3z"/><path d="M8.5 11.5l1.5 1 1.5-1"/></svg>',
+  snow: '<svg viewBox="0 0 24 24"><path d="M12 2.5v19M4.5 6.8l15 10.4M19.5 6.8l-15 10.4"/></svg>'
+};
+const MAP_CAT_UI_ICONS = {
+  '車站構內': 'transit',
+  '景點導覽': 'mapFold',
+  '樓層停車': 'building',
+  '巴士時刻': 'bus'
 };
 const uiIcon = name => UI_ICONS[name] ? `<span class="u-ic" aria-hidden="true">${UI_ICONS[name]}</span>` : '';
 
@@ -158,8 +172,12 @@ function updateFadeEl(el){
   const hasMore = el.scrollWidth > el.clientWidth + 3 && el.scrollLeft < (el.scrollWidth - el.clientWidth - 3);
   el.classList.toggle('has-fade-r', hasMore);
 }
+const HSCROLL_FADE_SEL = '.filters.hscroll, .daypicker, .day-maps-chips.hscroll, .mv-tabs, .subtabs.show';
 function syncHScrollFades(root = document){
-  (root || document).querySelectorAll('.filters.hscroll, .daypicker').forEach(el => {
+  const scope = root || document;
+  const list = [...scope.querySelectorAll(HSCROLL_FADE_SEL)];
+  if (scope !== document && scope.matches?.(HSCROLL_FADE_SEL)) list.unshift(scope);
+  list.forEach(el => {
     if (!el.dataset.fadeBound) {
       el.dataset.fadeBound = '1';
       el.addEventListener('scroll', () => updateFadeEl(el), {passive:true});
@@ -613,10 +631,13 @@ const clampFs = v => {
   return Number.isFinite(n) ? Math.max(0, Math.min(FS.length - 1, Math.trunc(n))) : 1;
 };
 let curFs = clampFs(store.get('fs', 1));
-function closeFontPopover(){
+function closeFontPopover(restoreFocus = false){
   const pop = $('#fontPopover'), btn = $('#fontCycleBtn');
   if (pop) pop.hidden = true;
-  if (btn) btn.setAttribute('aria-expanded', 'false');
+  if (btn) {
+    btn.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) btn.focus();
+  }
 }
 function renderFontPopover(){
   const pop = $('#fontPopover');
@@ -634,17 +655,17 @@ function renderFontPopover(){
       <button type="button" data-pop-theme="dark" aria-pressed="${isDark}">${uiIcon('moon')}<span>深色</span></button>
     </div>`;
   pop.querySelectorAll('[data-fs-idx]').forEach(opt => {
-    opt.onclick = () => {
+    opt.onclick = e => {
       setFont(+opt.dataset.fsIdx);
-      closeFontPopover();
+      closeFontPopover(e.detail === 0);
       showToast('字級已切換為：' + FS_LBL[curFs]);
     };
   });
   pop.querySelectorAll('[data-pop-theme]').forEach(btn => {
-    btn.onclick = () => {
+    btn.onclick = e => {
       setTheme(btn.dataset.popTheme);
       renderFontPopover();
-      closeFontPopover();
+      closeFontPopover(e.detail === 0);
       showToast(btn.dataset.popTheme === 'dark' ? '已切換為深色模式' : '已切換為淺色模式');
     };
   });
@@ -659,6 +680,29 @@ function setFont(i){
   renderFontPopover();
   requestAnimationFrame(() => syncHScrollFades());
 }
+$('#fontPopover')?.addEventListener('keydown', e => {
+  const pop = $('#fontPopover');
+  if (!pop || pop.hidden) return;
+  const items = [...pop.querySelectorAll('button')];
+  if (!items.length) return;
+  const idx = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    items[(idx + 1 + items.length) % items.length].focus();
+  } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    items[(idx - 1 + items.length) % items.length].focus();
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    items[0].focus();
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    items[items.length - 1].focus();
+  } else if (e.key === 'Tab') {
+    if (e.shiftKey) e.preventDefault();
+    closeFontPopover(true);
+  }
+});
 $('#fontCycleBtn').addEventListener('click', e => {
   e.stopPropagation();
   const pop = $('#fontPopover'), btn = $('#fontCycleBtn');
@@ -668,18 +712,22 @@ $('#fontCycleBtn').addEventListener('click', e => {
     renderFontPopover();
     pop.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => {
+      const target = pop.querySelector('[aria-checked="true"]') || pop.querySelector('button');
+      target?.focus();
+    });
   } else {
-    closeFontPopover();
+    closeFontPopover(false);
   }
 });
 document.addEventListener('click', e => {
   const pop = $('#fontPopover');
-  if (pop && !pop.hidden && !pop.contains(e.target) && !$('#fontCycleBtn')?.contains(e.target)) closeFontPopover();
+  if (pop && !pop.hidden && !pop.contains(e.target) && !$('#fontCycleBtn')?.contains(e.target)) closeFontPopover(false);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && $('#fontPopover') && !$('#fontPopover').hidden) {
-    closeFontPopover();
-    $('#fontCycleBtn')?.focus();
+    e.preventDefault();
+    closeFontPopover(true);
   }
 });
 setFont(curFs);
@@ -748,7 +796,7 @@ const ALL_VIEWS = ['day','transit','food','booking','expense','hotel','packing',
 const SUB_PARENT = {hotel:'more', packing:'more', maps:'more', info:'more'};
 const lastSub = {more: todayIdx() >= 0 ? 'maps' : 'packing'};
 
-const dirtyViews = new Set();
+const dirtyViews = new Set(['day','transit','food','booking','expense','hotel','packing','maps','info']);
 function getActiveView(){
   const el = document.querySelector('.view.active');
   return el ? el.id.slice(2) : 'day';
@@ -772,6 +820,10 @@ function markDirty(...views){
     else dirtyViews.add(v);
   });
 }
+function flushAllViewsForPrint(){
+  [...dirtyViews].forEach(renderViewByName);
+}
+window.addEventListener('beforeprint', flushAllViewsForPrint);
 
 function getOpenUnbookedCount(){
   return BOOKINGS.filter(b => { const s = getBookingStatus(b); return !s.isSkipped && s.isOpen && !s.isDone; }).length;
@@ -817,7 +869,10 @@ function go(view, push=true){
   if ($('#banner')) $('#banner').style.display = view === 'day' ? '' : 'none';
   if ($('#tzFoot')) $('#tzFoot').hidden = !(view === 'day' || view === 'transit' || view === 'booking');
   document.body.classList.toggle('on-expense', view === 'expense');
-  if (dirtyViews.has(view) || view === 'expense' || view === 'maps') renderViewByName(view);
+  if (dirtyViews.has(view)) renderViewByName(view);
+  else if (view === 'expense') autoLiveRate();
+  else if (view === 'maps') refreshMapOfflineStatus();
+  if (parent === 'more') requestAnimationFrame(() => { $('#subtabsMore button[aria-selected="true"]')?.scrollIntoView({ inline:'nearest', block:'nearest' }); syncHScrollFades($('#subtabsMore')); });
   if (view === 'transit') requestAnimationFrame(() => { scrollActiveFilter('#transitDayFilters', false); syncHScrollFades($('#v-transit')); });
   if (view === 'food') requestAnimationFrame(() => { scrollActiveFilter('#foodDayFilters', false); syncHScrollFades($('#v-food')); });
   if (view === 'maps') requestAnimationFrame(() => { scrollActiveFilter('#mapDayFilters', false); syncHScrollFades($('#v-maps')); });
@@ -870,7 +925,10 @@ const syncModalCalc = src => {
   if ($('#rateInp')) $('#rateInp').value = r;
   if (src === 'twd') $('#mJpyInp').value = Math.round((+$('#mTwdInp').value || 0) / r);
   else $('#mTwdInp').value = Math.round((+$('#mJpyInp').value || 0) * r);
-  if (r !== prevR && $('#v-expense')?.classList.contains('active')) renderExp(true);
+  if (r !== prevR) {
+    if ($('#v-expense')?.classList.contains('active')) renderExp(true);
+    else dirtyViews.add('expense');
+  }
 };
 $('#mRateInp').addEventListener('input', () => syncModalCalc('jpy'));
 $('#mJpyInp').addEventListener('input', () => syncModalCalc('jpy'));
@@ -900,8 +958,10 @@ async function fetchLiveRate(force){
     const rate = Math.round(v*10000)/10000;
     store.set('rate_live', {rate, ts: Date.now(), date: String(j.time_last_update_utc||'').slice(5,16) || new Date().toLocaleDateString()});
     if (force || !store.get('rate_manual', false)){
+      const prevRate = store.get('rate', 0.215);
       store.set('rate_manual', false); $('#mRateInp').value = rate; syncModalCalc('jpy');
       if ($('#v-expense')?.classList.contains('active')) renderExp(true);
+      else if (rate !== prevRate) dirtyViews.add('expense');
     }
     showRateNote();
     if (force) showToast(`✓ 已更新即時匯率：1 JPY = ${rate} TWD`);
@@ -928,30 +988,53 @@ $('#mCalcPresets').querySelectorAll('button').forEach(b => b.addEventListener('c
   syncModalCalc('jpy');
 }));
 
+let taxiCurrentJa = '';
+let taxiCurrentTel = '';
+const normSpotName = s => String(s || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+
 function openTaxiModal(key){
   const t = TAXI_SPOTS[key];
   if (!t) return;
+  taxiCurrentJa = t.ja || t.zh || '';
+  taxiCurrentTel = t.tel || '';
   $('#taxiJa').textContent = t.ja;
-  $('#taxiZh').textContent = t.zh;
+  const zhEl = $('#taxiZh');
+  if (zhEl) {
+    const sameName = normSpotName(t.ja) === normSpotName(t.zh);
+    zhEl.textContent = sameName ? '' : (t.zh || '');
+    zhEl.hidden = sameName || !t.zh;
+  }
   $('#taxiAddr').textContent = t.addr;
   const mapBtn = $('#taxiMapBtn');
   if (mapBtn) mapBtn.href = mapUrl(t.ja || t.zh);
+  const speakBtn = $('#taxiSpeakBtn');
+  if (speakBtn) speakBtn.hidden = !taxiCurrentJa;
+  const telRow = $('#taxiTelRow');
   const telEl = $('#taxiTel');
   const tipEl = $('#taxiModal .taxi-tip');
   if (t.tel) {
-    telEl.style.display = '';
-    telEl.textContent = '📞 TEL: ' + t.tel;
-    telEl.href = 'tel:' + t.tel;
+    if (telRow) telRow.hidden = false;
+    if (telEl) telEl.textContent = 'TEL: ' + t.tel;
     if (tipEl) tipEl.style.display = '';
   } else {
-    telEl.style.display = 'none';
-    telEl.textContent = '';
-    telEl.removeAttribute('href');
+    if (telRow) telRow.hidden = true;
+    if (telEl) telEl.textContent = '';
     if (tipEl) tipEl.style.display = 'none';
   }
   openModal('#taxiModal');
 }
-bindModal('#taxiModal', '#closeTaxiBtn');
+$('#taxiCopyTelBtn')?.addEventListener('click', () => {
+  if (!taxiCurrentTel) return;
+  navigator.clipboard?.writeText(taxiCurrentTel).then(
+    () => showToast(`已複製導航電話：${taxiCurrentTel}`),
+    () => showToast('複製失敗，請手動輸入電話')
+  );
+});
+$('#taxiSpeakBtn')?.addEventListener('click', () => {
+  if (!taxiCurrentJa) return;
+  speakJapanese(`${taxiCurrentJa} までお願いします`);
+});
+bindModal('#taxiModal', '#closeTaxiBtn', () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); });
 
 const GUIDE_MODALS = {
   skyliner: {
@@ -1166,7 +1249,7 @@ function mvLoadPage(idx){
       loading.classList.add('is-error');
       const hintTxt = navigator.onLine
         ? '地圖圖片載入失敗，請重試或稍後再試'
-        : '尚未離線快取，請連網後點「一鍵下載離線包」';
+        : '尚未離線快取，請連網後點「下載離線包」';
       loading.innerHTML = `<span>${hintTxt}</span><button type="button" class="mv-retry-btn" id="mvRetryBtn">重試載入</button>`;
       $('#mvRetryBtn')?.addEventListener('click', () => mvLoadPage(mvState.pageIdx));
     }
@@ -1182,6 +1265,7 @@ function mvLoadPage(idx){
         `<button type="button" role="tab" class="mv-tab" aria-selected="${i === mvState.pageIdx}" data-pg="${i}">${esc(p.label)}</button>`
       ).join('');
       tabsEl.querySelectorAll('.mv-tab').forEach(b => b.onclick = () => mvLoadPage(+b.dataset.pg));
+      requestAnimationFrame(() => syncHScrollFades(tabsEl));
     }
   }
   const prevBtn = $('#mvPrevBtn'), nextBtn = $('#mvNextBtn');
@@ -1232,6 +1316,7 @@ function openMapViewer(mapId, pageIdx = 0){
 
   mvLoadPage(pageIdx);
   openModal('#mapViewerModal');
+  requestAnimationFrame(() => syncHScrollFades($('#mapViewerModal')));
 }
 
 (function initMapViewer(){
@@ -1410,14 +1495,14 @@ async function refreshMapOfflineStatus(){
   bar.style.width = `${pct}%`;
 
   if (readyPages >= pageUrls.length && pageUrls.length > 0) {
-    txt.textContent = `✓ 已完整離線 ${readyMaps} / ${maps.length} 份（${readyPages} / ${pageUrls.length} 頁・約 ${totalMB} MB），無網路也能順暢縮放`;
-    btn.innerHTML = `${uiIcon('check')}<span>已全部離線（檢查更新）</span>`;
+    txt.textContent = `✓ 已離線 ${readyMaps}/${maps.length} 份（${readyPages}/${pageUrls.length} 頁・約 ${totalMB} MB）`;
+    btn.innerHTML = `${uiIcon('check')}<span>檢查更新</span>`;
   } else if (readyPages > 0) {
-    txt.textContent = `已離線 ${readyMaps} / ${maps.length} 份（${readyPages} / ${pageUrls.length} 頁，${pct}%）· 建議行前於 Wi-Fi 下載完成`;
-    btn.innerHTML = `${uiIcon('download')}<span>下載剩餘離線圖（${pageUrls.length - readyPages} 頁）</span>`;
+    txt.textContent = `已離線 ${readyMaps}/${maps.length} 份（${readyPages}/${pageUrls.length} 頁，${pct}%）`;
+    btn.innerHTML = `${uiIcon('download')}<span>續載（${pageUrls.length - readyPages} 頁）</span>`;
   } else {
-    txt.textContent = `已離線 0 / ${maps.length} 份（0 / ${pageUrls.length} 頁）· 建議行前於 Wi-Fi 下按一鍵下載（約 ${totalMB} MB）`;
-    btn.innerHTML = `${uiIcon('download')}<span>一鍵下載離線包</span>`;
+    txt.textContent = `已離線 0/${maps.length} 份（0/${pageUrls.length} 頁・約 ${totalMB} MB）`;
+    btn.innerHTML = `${uiIcon('download')}<span>下載離線包</span>`;
   }
 
   document.querySelectorAll('[data-map-offline]').forEach(el => {
@@ -1485,6 +1570,7 @@ async function downloadAllMapsOffline(){
 function jumpToMapsDay(dayNum){
   state.mapDay = String(dayNum);
   state.mapCat = 'all';
+  dirtyViews.add('maps');
   go('maps');
 }
 
@@ -1503,14 +1589,14 @@ function renderMaps(){
   $('#mapDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapDay = b.dataset.md; renderMaps(); });
   scrollActiveFilter('#mapDayFilters');
 
-  const catKeys = typeof MAP_CAT_ICONS !== 'undefined' ? Object.keys(MAP_CAT_ICONS) : [];
+  const catKeys = typeof MAP_CAT_UI_ICONS !== 'undefined' ? Object.keys(MAP_CAT_UI_ICONS) : (typeof MAP_CAT_ICONS !== 'undefined' ? Object.keys(MAP_CAT_ICONS) : []);
   const catOpts = [
-    ['all', `全部 (${dayBase.length})`, dayBase.length],
-    ...catKeys.map(c => [c, `${MAP_CAT_ICONS[c]} ${c} (${catCounts[c] || 0})`, catCounts[c] || 0])
+    ['all', `<span>全部 (${dayBase.length})</span>`, dayBase.length],
+    ...catKeys.map(c => [c, `${uiIcon(MAP_CAT_UI_ICONS[c] || 'mapFold')}<span>${esc(c)} (${catCounts[c] || 0})</span>`, catCounts[c] || 0])
   ];
   $('#mapCatFilters').innerHTML = catOpts
     .filter(([k, , cnt]) => k === 'all' || cnt > 0)
-    .map(([k, l]) => `<button type="button" data-mc="${k}" aria-pressed="${state.mapCat === k}">${esc(l)}</button>`).join('');
+    .map(([k, l]) => `<button type="button" data-mc="${k}" aria-pressed="${state.mapCat === k}">${l}</button>`).join('');
   $('#mapCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapCat = b.dataset.mc; renderMaps(); });
 
   const filtered = dayBase.filter(m => {
@@ -1522,10 +1608,15 @@ function renderMaps(){
     return true;
   });
 
-  if ($('#mapCount')) $('#mapCount').textContent = `顯示 ${filtered.length} / ${maps.length} 份圖資`;
+  const mapCntEl = $('#mapCount');
+  if (mapCntEl) {
+    const isFiltered = filtered.length !== maps.length;
+    mapCntEl.hidden = !isFiltered;
+    mapCntEl.textContent = `篩選 ${filtered.length} / ${maps.length} 份`;
+  }
 
   $('#mapsGrid').innerHTML = filtered.map(m => {
-    const ic = (typeof MAP_CAT_ICONS !== 'undefined' && MAP_CAT_ICONS[m.cat]) || '🗺️';
+    const icKey = MAP_CAT_UI_ICONS[m.cat] || 'mapFold';
     const pgLabel = m.pages.length > 1 ? `${m.pages.length} 頁` : '單頁';
     return `<article class="box map-card">
       <div class="map-thumb-wrap">
@@ -1547,7 +1638,7 @@ function renderMaps(){
       <div class="map-card-body">
         <div class="map-card-badges">
           <span class="pill area">${esc(m.dayLabel)}</span>
-          <span class="pill">${ic} ${esc(m.cat)}</span>
+          <span class="pill">${uiIcon(icKey)}<span>${esc(m.cat)}</span></span>
           ${m.tier === 1 ? '<span class="pill map-tier1">現場必備</span>' : ''}
         </div>
         <h3>${esc(m.title)}</h3>
@@ -1576,7 +1667,7 @@ function renderMaps(){
       if (sub) {
         sub.textContent = navigator.onLine
           ? '網路不穩或暫時無法載入縮圖，可重試或先下載離線包'
-          : '目前離線且尚未快取，連網後請點上方「一鍵下載離線包」';
+          : '目前離線且尚未快取，連網後請點上方「下載離線包」';
       }
     };
     img.addEventListener('load', clearError);
@@ -1656,39 +1747,47 @@ function renderPhraseHub(){
   $('#adultCnt').textContent = phraseState.adults;
   $('#kidCnt').textContent = phraseState.kids;
   $('#partySummary').textContent = `（共 ${total} 位，即時同步候位卡）`;
-  $('#partyBar').style.display = (!q && (hubState.scene === 'all' || hubState.scene === 'food')) ? 'flex' : 'none';
 
   const list = ALL_PHRASES.map((p, idx) => ({p: getDynamicPhrase(p), idx})).filter(({p}) => {
     if (!q && hubState.scene !== 'all' && p.scene !== hubState.scene) return false;
     if (q && !(p.zh + ' ' + p.ja + ' ' + p.ro + ' ' + p.sceneLabel).toLowerCase().includes(q)) return false;
     return true;
   });
+  const hasDynamic = list.some(({p}) => p.id === 'party' || p.id === 'together');
+  $('#partyBar').style.display = ((!q && (hubState.scene === 'all' || hubState.scene === 'food')) || (q && hasDynamic)) ? 'flex' : 'none';
 
   const PHRASE_SCENE_ICONS = { food:'food', hotel:'hotel', transit:'transit', drive:'car', shop:'bag', help:'alert' };
-  $('#hubWrap').innerHTML = list.map(({p, idx}) => `
-    <div class="phrase-card" role="button" tabindex="0" data-hi="${idx}" title="點擊放大顯示">
+  const PHRASE_SCENE_TITLES = { food:'餐廳點餐與候位', hotel:'飯店入住與寄放', transit:'車站購票與乘車', drive:'自駕租車與加油', shop:'購物與免稅結帳', help:'緊急求助與溝通' };
+  const renderCard = ({p, idx}) => `
+    <article class="phrase-card">
       <div class="phrase-card-top">
         <span class="scene-tag">${uiIcon(PHRASE_SCENE_ICONS[p.scene] || 'alert')}<span>${esc(p.sceneLabel.replace(/^\S+\s*/, ''))}</span></span>
         <button type="button" class="phrase-speak-btn" data-speak-hi="${idx}" aria-label="朗讀：${esc(p.zh)}">${uiIcon('volume')}<span>朗讀</span></button>
       </div>
-      <div class="zh">${esc(p.zh)}</div>
-      <div class="ja">${esc(p.ja)}</div>
-      <div class="ro">${esc(p.ro)}</div>
-    </div>`).join('') || '<div class="exp-empty">找不到符合關鍵字的日語會話，請清除搜尋或切換其他情境。</div>';
+      <button type="button" class="phrase-open-btn" data-hi="${idx}" title="點擊放大顯示">
+        <span class="zh">${esc(p.zh)}</span>
+        <span class="ja" lang="ja">${esc(p.ja)}</span>
+        <span class="ro">${esc(p.ro)}</span>
+      </button>
+    </article>`;
+
+  let wrapHtml = '';
+  if (!q && hubState.scene === 'all' && list.length) {
+    ['food', 'hotel', 'transit', 'drive', 'shop', 'help'].forEach(sc => {
+      const grp = list.filter(({p}) => p.scene === sc);
+      if (!grp.length) return;
+      wrapHtml += `<div class="phrase-group-hd" role="heading" aria-level="4">${uiIcon(PHRASE_SCENE_ICONS[sc] || 'alert')}<span>${esc(PHRASE_SCENE_TITLES[sc] || sc)}（${grp.length}）</span></div>`;
+      wrapHtml += grp.map(renderCard).join('');
+    });
+  } else {
+    wrapHtml = list.map(renderCard).join('');
+  }
+  $('#hubWrap').innerHTML = wrapHtml || '<div class="exp-empty">找不到符合關鍵字的日語會話，請清除搜尋或切換其他情境。</div>';
   $('#hubWrap').querySelectorAll('[data-speak-hi]').forEach(btn => {
-    btn.onclick = e => {
-      e.stopPropagation();
-      speakJapanese(getDynamicPhrase(ALL_PHRASES[+btn.dataset.speakHi]).ja);
-    };
+    btn.onclick = () => speakJapanese(getDynamicPhrase(ALL_PHRASES[+btn.dataset.speakHi]).ja);
   });
-  $('#hubWrap').querySelectorAll('.phrase-card').forEach(card => {
-    card.onclick = () => openPhraseModal(ALL_PHRASES[+card.dataset.hi]);
-    card.onkeydown = e => {
-      if (e.target === card && (e.key === 'Enter' || e.key === ' ')) {
-        e.preventDefault();
-        openPhraseModal(ALL_PHRASES[+card.dataset.hi]);
-      }
-    };
+  $('#hubWrap').querySelectorAll('.phrase-open-btn').forEach(btn => {
+    btn.onclick = () => openPhraseModal(ALL_PHRASES[+btn.dataset.hi]);
   });
   requestAnimationFrame(() => {
     scrollActiveFilter('#hubCats', false);
@@ -1771,7 +1870,7 @@ function jumpToBooking(id){
   state.bookingStatus = 'all';
   state.bookingCat = 'all';
   if ($('#bq')) $('#bq').value = '';
-  renderBookings();
+  dirtyViews.add('booking');
   go('booking');
   setTimeout(() => {
     const el = document.getElementById('bk-card-'+id);
@@ -1784,7 +1883,7 @@ function jumpToBookingDay(dayNum){
   state.bookingStatus = 'all';
   state.bookingCat = 'all';
   if ($('#bq')) $('#bq').value = '';
-  renderBookings();
+  dirtyViews.add('booking');
   go('booking');
 }
 
@@ -1792,7 +1891,7 @@ function jumpToTimetableDay(dayNum){
   state.transitCat = 'all';
   state.transitDay = String(dayNum);
   if ($('#tq')) $('#tq').value = '';
-  renderTimetables();
+  dirtyViews.add('transit');
   go('transit');
 }
 
@@ -1800,7 +1899,7 @@ function jumpToTimetableId(ttId){
   state.transitCat = 'all';
   state.transitDay = 'all';
   if ($('#tq')) $('#tq').value = '';
-  renderTimetables();
+  dirtyViews.add('transit');
   go('transit');
   setTimeout(() => {
     const el = document.getElementById('tt-card-'+ttId);
@@ -1939,7 +2038,7 @@ function renderDay(){
         </div>
         <div class="day-maps-chips hscroll" id="dayMapsChips">
           ${dayMaps.map(m => `<button type="button" class="day-map-chip" onclick="openMapViewer('${esc(m.id)}')">
-            <span>${(typeof MAP_CAT_ICONS !== 'undefined' && MAP_CAT_ICONS[m.cat]) || '🗺️'}</span>
+            ${uiIcon(MAP_CAT_UI_ICONS[m.cat] || 'mapFold')}
             <span>${esc(mapShortTitle(m))}</span>
           </button>`).join('')}
         </div>
@@ -2150,11 +2249,11 @@ function renderDay(){
   const dayBookings = BOOKINGS.filter(b => b.days.includes(dayNum));
   const dayTimetables = TIMETABLES.filter(t => t.days.includes(dayNum));
   const wxLink = (dayNum === 3 || dayNum === 4)
-    ? `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/23/4820/20321/" target="_blank" rel="noopener">❄️ 輕井澤天氣 ↗</a>`
+    ? `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/23/4820/20321/" target="_blank" rel="noopener">${uiIcon('snow')}<span>輕井澤天氣 ↗</span></a>`
     : (dayNum >= 5 && dayNum <= 7)
-      ? `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/22/4920/19430/" target="_blank" rel="noopener">🗻 河口湖天氣 ↗</a>
-         <a class="btn btn-sm" href="https://fujisantotomoni.jp/livecamera/" target="_blank" rel="noopener">📹 富士山即時影像 ↗</a>`
-      : `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/16/4410/13106/" target="_blank" rel="noopener">🌤️ 東京天氣 ↗</a>`;
+      ? `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/22/4920/19430/" target="_blank" rel="noopener">${uiIcon('mountain')}<span>河口湖天氣 ↗</span></a>
+         <a class="btn btn-sm" href="https://fujisantotomoni.jp/livecamera/" target="_blank" rel="noopener">${uiIcon('camera')}<span>富士山即時影像 ↗</span></a>`
+      : `<a class="btn btn-sm" href="https://tenki.jp/forecast/3/16/4410/13106/" target="_blank" rel="noopener">${uiIcon('sun')}<span>東京天氣 ↗</span></a>`;
 
   side += `<div class="box side-jump-box">
     ${dayTimetables.length ? `<button type="button" class="btn btn-sm" onclick="jumpToTimetableDay(${dayNum})">${uiIcon('clock')}<span>Day ${dayNum} 交通時刻表（${dayTimetables.length}）→</span></button>` : ''}
@@ -2300,9 +2399,10 @@ async function toggleBookingDone(chkKey){
     });
     if (!ok) return;
   }
-  s[chkKey] = !cur;
-  store.set('chk', s);
-  cloudSync.recordState('chk', chkKey, s[chkKey]);
+  const latestS = store.get('chk', {});
+  latestS[chkKey] = !cur;
+  store.set('chk', latestS);
+  cloudSync.recordState('chk', chkKey, latestS[chkKey]);
   renderBanner();
   markDirty('booking', 'packing', 'day');
   updateNavBadges();
@@ -2318,23 +2418,78 @@ async function toggleBookingDone(chkKey){
         renderBanner();
         markDirty('booking', 'packing', 'day');
         updateNavBadges();
-        renderBookings();
         showToast('已復原為已預訂');
+      }
+    });
+  } else {
+    showToast(`✓ 已標記預訂：${bk ? bk.title : chkKey}`, {
+      duration: 5000,
+      actionLabel: '復原',
+      onAction: () => {
+        const curChk = store.get('chk', {});
+        curChk[chkKey] = false;
+        store.set('chk', curChk);
+        cloudSync.recordState('chk', chkKey, false);
+        renderBanner();
+        markDirty('booking', 'packing', 'day');
+        updateNavBadges();
+        showToast('已復原為待訂');
       }
     });
   }
 }
 
-function toggleBookingSkip(id){
+async function toggleBookingSkip(id){
   const m = store.get('bk_skip', {});
-  m[id] = !m[id];
-  if (!m[id]) delete m[id];
-  store.set('bk_skip', m);
-  cloudSync.recordState('bk_skip', String(id), !!m[id]);
-  if (state.bookingStatus === 'skipped' && !Object.keys(m).length) state.bookingStatus = 'all';
-  showToast(m[id] ? '🚫 已標記免預訂（不計入提醒）' : '↩️ 已恢復訂票提醒');
+  const bk = BOOKINGS.find(b => b.id === id);
+  const willSkip = !m[id];
+  if (willSkip) {
+    const ok = await openConfirmDialog({
+      title: '標記為免預訂',
+      message: `確定將「${bk ? bk.title : '此項目'}」移出訂票提醒清單？（隨時可在「免預訂」篩選分頁恢復）`,
+      confirmText: '確認免預訂',
+      danger: true
+    });
+    if (!ok) return;
+  }
+  const latestM = store.get('bk_skip', {});
+  if (willSkip) latestM[id] = true;
+  else delete latestM[id];
+  store.set('bk_skip', latestM);
+  cloudSync.recordState('bk_skip', String(id), willSkip);
+  if (state.bookingStatus === 'skipped' && !Object.keys(latestM).length) state.bookingStatus = 'all';
   markDirty('booking');
   updateNavBadges();
+  if (willSkip) {
+    showToast(`已移入免預訂：${bk ? bk.title : id}`, {
+      duration: 5000,
+      actionLabel: '復原',
+      onAction: () => {
+        const curSkip = store.get('bk_skip', {});
+        delete curSkip[id];
+        store.set('bk_skip', curSkip);
+        cloudSync.recordState('bk_skip', String(id), false);
+        if (state.bookingStatus === 'skipped' && !Object.keys(curSkip).length) state.bookingStatus = 'all';
+        markDirty('booking');
+        updateNavBadges();
+        showToast('已恢復訂票提醒');
+      }
+    });
+  } else {
+    showToast(`已恢復訂票提醒：${bk ? bk.title : id}`, {
+      duration: 5000,
+      actionLabel: '復原',
+      onAction: () => {
+        const curSkip = store.get('bk_skip', {});
+        curSkip[id] = true;
+        store.set('bk_skip', curSkip);
+        cloudSync.recordState('bk_skip', String(id), true);
+        markDirty('booking');
+        updateNavBadges();
+        showToast('已復原為免預訂');
+      }
+    });
+  }
 }
 
 function handleSyncPillClick(el){
@@ -2378,7 +2533,7 @@ function renderBookings(){
       <div class="bk-hero-top">
         <div>
           <h2 class="bk-hero-title">${uiIcon('ticket')}<span>訂票進度 · <b>${doneCnt} / ${activeTotal}</b>（${pct}%）</span></h2>
-          <div class="bk-hero-sub"><span>🔥 待訂 ${openWaitCnt} · ⏳ 即將 ${upcomingCnt}${skippedCnt ? ` · 🚫 免訂 ${skippedCnt}` : ''} · 台／日時間</span>${cloudSync.pillHtml()}</div>
+          <div class="bk-hero-sub"><span>待訂 ${openWaitCnt} · 即將 ${upcomingCnt}${skippedCnt ? ` · 免訂 ${skippedCnt}` : ''} · 點開卡片查看日本時間與備忘錄</span>${cloudSync.pillHtml()}</div>
         </div>
         <div class="bk-hero-actions">
           <button type="button" class="hero-pill-btn ${bqActive ? 'active' : ''}" id="toggleBqBtn" aria-expanded="${bqOpen}" aria-controls="bqWrap">${uiIcon('search')}<span>搜本頁</span></button>
@@ -2409,15 +2564,15 @@ function renderBookings(){
   };
 
   const stOpts = [
-    ['all', `全部 (${activeTotal})`, activeTotal],
-    ['open', `🔥 待訂 (${openWaitCnt})`, openWaitCnt],
-    ['upcoming', `⏳ 即將 (${upcomingCnt})`, upcomingCnt],
-    ['done', `✅ 已訂 (${doneCnt})`, doneCnt]
+    ['all', `<span>全部 (${activeTotal})</span>`, activeTotal],
+    ['open', `${uiIcon('flame')}<span>待訂 (${openWaitCnt})</span>`, openWaitCnt],
+    ['upcoming', `${uiIcon('clock')}<span>即將 (${upcomingCnt})</span>`, upcomingCnt],
+    ['done', `${uiIcon('check')}<span>已訂 (${doneCnt})</span>`, doneCnt]
   ];
-  if (skippedCnt > 0) stOpts.push(['skipped', `🚫 免預訂 (${skippedCnt})`, skippedCnt]);
+  if (skippedCnt > 0) stOpts.push(['skipped', `${uiIcon('ban')}<span>免預訂 (${skippedCnt})</span>`, skippedCnt]);
   $('#bookingStatusFilters').innerHTML = stOpts.map(([k,l,cnt]) => {
     const dis = cnt === 0 && k !== 'all';
-    return `<button type="button" data-bs="${k}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.bookingStatus===k}">${esc(l)}</button>`;
+    return `<button type="button" data-bs="${k}" class="${dis?'is-zero':''}" ${dis?'disabled aria-disabled="true"':''} aria-pressed="${state.bookingStatus===k}">${l}</button>`;
   }).join('');
   $('#bookingStatusFilters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.bookingStatus = b.dataset.bs; renderBookings(); });
 
@@ -2464,9 +2619,18 @@ function renderBookings(){
     return a.id - b.id;
   });
 
+  const topUrgentItem = filtered.find(b => {
+    const s = getBookingStatus(b);
+    return !s.isSkipped && !s.isDone && s.isOpen;
+  }) || filtered.find(b => {
+    const s = getBookingStatus(b);
+    return !s.isSkipped && !s.isDone;
+  });
+  const topUrgentId = topUrgentItem ? topUrgentItem.id : null;
+
   if (state.bookingDay !== 'all'){
     $('#bookingDayBar').innerHTML = `<div class="bk-day-bar">
-      <span>📅 僅看「<b>Day ${esc(state.bookingDay)}</b>」相關預訂（共 ${filtered.length} 項）</span>
+      <span class="card-hd-ic">${uiIcon('calendar')}<span>僅看「<b>Day ${esc(state.bookingDay)}</b>」相關預訂（共 ${filtered.length} 項）</span></span>
       <button type="button" id="clearBookingDayBtn">${uiIcon('close')}<span>顯示全部</span></button>
     </div>`;
     $('#clearBookingDayBtn').onclick = () => { state.bookingDay = 'all'; renderBookings(); };
@@ -2476,14 +2640,15 @@ function renderBookings(){
 
   $('#bookingGrid').innerHTML = filtered.map(b => {
     const st = getBookingStatus(b);
+    const isTopUrgent = b.id === topUrgentId;
     const cardStateCls = st.isSkipped ? 'is-skipped' : st.isDone ? 'is-done' : st.isOpen ? 'is-open' : '';
     const statusBadge = st.isSkipped
-      ? `<span class="pill">🚫 免預訂</span>`
+      ? `<span class="pill">${uiIcon('ban')}<span>免預訂</span></span>`
       : st.isDone
-        ? `<span class="pill done">✅ 已完成預訂</span>`
+        ? `<span class="pill done">${uiIcon('check')}<span>已完成預訂</span></span>`
         : st.isOpen
-          ? `<span class="pill urgent">🔥 已開放！立即可訂</span>`
-          : `<span class="pill upcoming">⏳ 倒數 ${st.daysUntilOpen} 天開放（${esc(b.openDate.replace(/-/g,'/'))}）</span>`;
+          ? `<span class="pill urgent">${uiIcon('flame')}<span>已開放！立即可訂</span></span>`
+          : `<span class="pill upcoming">${uiIcon('clock')}<span>倒數 ${st.daysUntilOpen} 天開放（${esc(b.openDate.replace(/-/g,'/'))}）</span></span>`;
 
     const subHtml = b.subItems ? `
       <div class="sub-chk-grid">
@@ -2498,19 +2663,20 @@ function renderBookings(){
     const isPrebookedText = /已預訂|已訂妥/.test(openFirstLine);
     const metaLineHtml = st.isDone
       ? (confTxt
-        ? `<div class="bk-open-twt is-confirmed">✅ 訂單確認：<b>${esc(confTxt)}</b></div>`
-        : `<div class="bk-open-twt is-confirmed">✅ 預訂狀態：<b>已完成預訂</b>${!isPrebookedText && openFirstLine ? `（原開放：${esc(openFirstLine)}）` : ''}</div>`)
+        ? `<div class="bk-open-twt is-confirmed card-hd-ic">${uiIcon('check')}<span>訂單確認：<b>${esc(confTxt)}</b></span></div>`
+        : `<div class="bk-open-twt is-confirmed card-hd-ic">${uiIcon('check')}<span>預訂狀態：<b>已完成預訂</b>${!isPrebookedText && openFirstLine ? `（原開放：${esc(openFirstLine)}）` : ''}</span></div>`)
       : (isPrebookedText
-        ? `<div class="bk-open-twt">⏰ 狀態備註：<b>原標記已預訂（目前手動改為待確認）</b></div>`
-        : `<div class="bk-open-twt">⏰ 最早可訂：<b>${esc(openFirstLine)}</b></div>`);
+        ? `<div class="bk-open-twt card-hd-ic">${uiIcon('clock')}<span>狀態備註：<b>原標記已預訂（目前手動改為待確認）</b></span></div>`
+        : `<div class="bk-open-twt card-hd-ic">${uiIcon('clock')}<span>最早可訂：<b>${esc(openFirstLine)}</b></span></div>`);
     const detailsSummary = (b.cal && b.cal.length)
       ? '展開詳情、預約備註 ＆ 加入行事曆'
       : '展開訂單詳情、注意事項 ＆ 備忘錄';
     const showJstRow = b.openJst && !/^(已預訂|已訂妥)$/.test(b.openJst.trim());
 
-    return `<div class="box bk-card ${cardStateCls}" id="bk-card-${b.id}">
+    return `<div class="box bk-card ${cardStateCls}${isTopUrgent ? ' is-top-urgent' : ''}" id="bk-card-${b.id}">
       <div class="bk-card-top">
         <div class="bk-card-badges">
+          ${isTopUrgent ? `<span class="pill bk-top-flag">${uiIcon('bolt')}<span>優先處理</span></span>` : ''}
           <span class="pill area">${esc(b.cat)}</span>
           <span class="pill">${esc(b.dayLabel)}</span>
         </div>
@@ -2534,7 +2700,7 @@ function renderBookings(){
       <details class="collapsible">
         <summary class="bk-details-summary">${detailsSummary}</summary>
         <div class="bk-details-body">
-          ${showJstRow ? `<div class="bk-open-jst">🕘 日本時間：${esc(b.openJst)}</div>` : ''}
+          ${showJstRow ? `<div class="bk-open-jst card-hd-ic">${uiIcon('clock')}<span>日本時間：${esc(b.openJst)}</span></div>` : ''}
           <div class="tip">💡 ${esc(b.note)}</div>
           ${subHtml}
           <div class="bk-note-wrap"><input type="text" class="bk-note-inp" data-note-id="${b.id}" value="${esc(notesMap[b.id]||'')}" placeholder="填寫預約編號、訂位時間或備忘錄（自動儲存）…" aria-label="${esc(b.title)} 預約備忘錄" autocomplete="off"><span class="bk-note-saved" aria-live="polite"></span></div>
@@ -2654,12 +2820,12 @@ $('#toggleQuickTtBtn').onclick = () => {
 };
 
 const TT_CAT_ICONS = {
-  '國際航班':'✈️',
-  '新幹線':'🚅',
-  '鐵道電車':'🚆',
-  '高速／接駁巴士':'🚌',
-  '觀光／路線公車':'🚏',
-  '自駕／景點設施':'🚗'
+  '國際航班': 'plane',
+  '新幹線': 'transit',
+  '鐵道電車': 'transit',
+  '高速／接駁巴士': 'bus',
+  '觀光／路線公車': 'bus',
+  '自駕／景點設施': 'car'
 };
 
 function scrollActiveFilter(sel, smooth = true){
@@ -2683,12 +2849,12 @@ function renderTimetables(){
   if (state.transitCat !== 'all' && !(catCounts[state.transitCat] > 0)) state.transitCat = 'all';
 
   const catOpts = [
-    ['all', `全部 (${dayBase.length})`, dayBase.length],
-    ...Object.keys(TT_CAT_ICONS).map(c => [c, `${TT_CAT_ICONS[c]} ${c} (${catCounts[c]||0})`, catCounts[c]||0])
+    ['all', `<span>全部 (${dayBase.length})</span>`, dayBase.length],
+    ...Object.keys(TT_CAT_ICONS).map(c => [c, `${uiIcon(TT_CAT_ICONS[c])}<span>${esc(c)} (${catCounts[c]||0})</span>`, catCounts[c]||0])
   ];
   $('#transitCatFilters').innerHTML = catOpts
     .filter(([k, , cnt]) => k === 'all' || cnt > 0)
-    .map(([k,l]) => `<button type="button" data-tc="${k}" aria-pressed="${state.transitCat===k}">${esc(l)}</button>`).join('');
+    .map(([k,l]) => `<button type="button" data-tc="${k}" aria-pressed="${state.transitCat===k}">${l}</button>`).join('');
   $('#transitCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.transitCat = b.dataset.tc; renderTimetables(); });
 
   const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i+1), dayChipLabel(d, i)])];
@@ -2710,14 +2876,14 @@ function renderTimetables(){
   $('#transitGrid').innerHTML = filtered.map(t => {
     const isPdf = /\.pdf($|\?)/i.test(t.url);
     const bk = t.bkId ? BOOKINGS.find(b => b.id === t.bkId) : null;
-    const ic = TT_CAT_ICONS[t.cat] || '🚆';
+    const ic = TT_CAT_ICONS[t.cat] || 'transit';
     const linkedMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => (m.ttIds || []).includes(t.id));
 
     return `<div class="box tt-card" id="tt-card-${t.id}">
       <div class="tt-card-top">
         <div class="tt-card-badges">
-          <span class="pill area">${ic} ${esc(t.cat)}</span>
-          ${isPdf ? '<span class="pill urgent">📄 PDF 時刻表</span>' : ''}
+          <span class="pill area">${uiIcon(ic)}<span>${esc(t.cat)}</span></span>
+          ${isPdf ? `<span class="pill urgent">${uiIcon('download')}<span>PDF 時刻表</span></span>` : ''}
         </div>
         <span class="pill">${uiIcon('calendar')}<span>${esc(t.dayLabel)}</span></span>
       </div>
@@ -2987,13 +3153,13 @@ function renderHotels(){
   const hotelCards = HOTELS.map(h => `
     <div class="box hotel-card">
       <div class="hotel-top">
-        <span class="pill area">🏨 ${esc(h.nights)}</span>
+        <span class="pill area">${uiIcon('hotel')}<span>${esc(h.nights)}</span></span>
         <span class="hotel-dates">${esc(h.dates)} · ${esc(h.area)}</span>
       </div>
       <div class="hotelname" style="margin:.35rem 0 .45rem">${esc(h.name)}</div>
       <div class="hotel-meta">
-        ${h.address ? `<div class="hotel-meta-row"><span>📍 ${esc(h.address)}</span><button type="button" class="hotel-copy" data-copy="${esc(h.address)}" title="複製地址">${uiIcon('copy')}<span>複製</span></button></div>` : ''}
-        ${h.tel ? `<div class="hotel-meta-row"><a href="tel:${esc(h.tel.replace(/[^+\d]/g,''))}">📞 ${esc(h.tel)}</a></div>` : ''}
+        ${h.address ? `<div class="hotel-meta-row"><span class="card-hd-ic">${uiIcon('map')}<span>${esc(h.address)}</span></span><button type="button" class="hotel-copy" data-copy="${esc(h.address)}" title="複製地址">${uiIcon('copy')}<span>複製</span></button></div>` : ''}
+        ${h.tel ? `<div class="hotel-meta-row"><a class="card-hd-ic" href="tel:${esc(h.tel.replace(/[^+\d]/g,''))}">${uiIcon('phone')}<span>${esc(h.tel)}</span></a></div>` : ''}
       </div>
       <div class="hotel-note">💡 ${esc(h.note)}</div>
       <div class="hotel-btns">
@@ -3548,6 +3714,32 @@ const cloudSync = (() => {
     refreshPills();
   }
 
+  async function probeRoom(room){
+    const clean = String(room || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!clean) return { status: 'invalid' };
+    if (!navigator.onLine) return { status: 'skip', room: clean };
+    const cfg = getCfg();
+    if (!cfg.projectId) return { status: 'skip', room: clean };
+    const k = qsKey();
+    const metaUrl = `${baseUrl()}/trips/${encodeURIComponent(clean)}/meta/state${k ? '?' + k : ''}`;
+    try {
+      const mr = await fetch(metaUrl, { cache: 'no-store' });
+      if (mr.ok) return { status: 'exists', room: clean };
+      if (mr.status !== 404) return { status: 'error', room: clean, msg: (await parseFsErr(mr, '查詢房間')).message };
+      const expUrl = `${baseUrl()}/trips/${encodeURIComponent(clean)}/expenses?pageSize=1${k ? '&' + k : ''}`;
+      const er = await fetch(expUrl, { cache: 'no-store' });
+      if (er.ok) {
+        const data = await er.json().catch(() => ({}));
+        if ((data.documents || []).length > 0) return { status: 'exists', room: clean };
+        return { status: 'not_found', room: clean };
+      }
+      if (er.status !== 404) return { status: 'error', room: clean, msg: (await parseFsErr(er, '查詢房間')).message };
+      return { status: 'not_found', room: clean };
+    } catch (e) {
+      return { status: 'error', room: clean, msg: e?.message || '網路或權限錯誤' };
+    }
+  }
+
   function joinRoom(room){
     const clean = String(room || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
     if (!clean) return false;
@@ -3581,7 +3773,7 @@ const cloudSync = (() => {
     refreshPills();
   }
 
-  return { getCfg, isReady, setConfig, joinRoom, leaveRoom, recordState, recordKey, recordExpense, syncNow, pillHtml, statusSummary, refreshPills };
+  return { getCfg, isReady, setConfig, probeRoom, joinRoom, leaveRoom, recordState, recordKey, recordExpense, syncNow, pillHtml, statusSummary, refreshPills };
 })();
 
 /* =========================================================
@@ -3660,33 +3852,34 @@ function renderInfo(){
   $('#infoGrid').innerHTML = `
   <div class="box"><h3><span class="card-hd-ic">${uiIcon('phone')}</span><span>日本緊急聯絡 ＆ 實用連結</span></h3>
     <div class="sos-pills">
-      <a class="sos-pill" href="tel:110"><span>👮 警察局</span><b>110</b></a>
-      <a class="sos-pill" href="tel:119"><span>🚑 救護／消防</span><b>119</b></a>
-      <a class="sos-pill wide" href="tel:+81-3-3280-7811"><span>🆘 駐日代表處緊急電話</span><b>03-3280-7811</b></a>
+      <a class="sos-pill" href="tel:110"><span>${uiIcon('shield')}<span>警察局</span></span><b>110</b></a>
+      <a class="sos-pill" href="tel:119"><span>${uiIcon('alert')}<span>救護／消防</span></span><b>119</b></a>
+      <a class="sos-pill wide" href="tel:+81-3-3280-7811"><span>${uiIcon('phone')}<span>駐日代表處緊急電話</span></span><b>03-3280-7811</b></a>
     </div>
     <ul class="info-links">
       <li><a href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">Visit Japan Web（入境手續官網）↗</a></li>
       <li><a href="https://docs.google.com/spreadsheets/d/1vtYwFh8HCuyi-NK5nKBQ1AQyYui49a9xOxsQALGGbRw/edit" target="_blank" rel="noopener">原始行程表（Google 試算表）↗</a></li>
     </ul>
     <div class="info-btn-row">
-      <button type="button" class="btn btn-sm" onclick="window.print()">${uiIcon('print')}<span>列印行程表</span></button>
+      <button type="button" class="btn btn-sm" id="printTripBtn">${uiIcon('print')}<span>列印行程表</span></button>
       <button type="button" class="btn btn-sm" id="shareAppBtn">${uiIcon('share')}<span>分享給家人</span></button>
     </div></div>
 
   <div class="box"><h3><span class="card-hd-ic">${uiIcon('sun')}</span><span>當地即時天氣 ＆ 富士山影像</span></h3>
     <div class="info-desc">出發前與河口湖自駕清晨快速確認氣溫、降雪與能見度：</div>
     <div class="info-btn-row">
-      <a class="btn btn-sm" href="https://tenki.jp/forecast/3/16/4410/13106/" target="_blank" rel="noopener">🌤️ 東京（上野）↗</a>
-      <a class="btn btn-sm" href="https://tenki.jp/forecast/3/23/4820/20321/" target="_blank" rel="noopener">❄️ 輕井澤 ↗</a>
-      <a class="btn btn-sm" href="https://tenki.jp/forecast/3/22/4920/19430/" target="_blank" rel="noopener">🗻 富士河口湖 ↗</a>
-      <a class="btn btn-sm" href="https://fujisantotomoni.jp/livecamera/" target="_blank" rel="noopener">📹 富士山即時影像 ↗</a>
-      <a class="btn btn-sm" href="https://fujisan.ne.jp/" target="_blank" rel="noopener">🗻 河口湖觀光網 ↗</a>
+      <a class="btn btn-sm" href="https://tenki.jp/forecast/3/16/4410/13106/" target="_blank" rel="noopener">${uiIcon('sun')}<span>東京（上野）↗</span></a>
+      <a class="btn btn-sm" href="https://tenki.jp/forecast/3/23/4820/20321/" target="_blank" rel="noopener">${uiIcon('snow')}<span>輕井澤 ↗</span></a>
+      <a class="btn btn-sm" href="https://tenki.jp/forecast/3/22/4920/19430/" target="_blank" rel="noopener">${uiIcon('mountain')}<span>富士河口湖 ↗</span></a>
+      <a class="btn btn-sm" href="https://fujisantotomoni.jp/livecamera/" target="_blank" rel="noopener">${uiIcon('camera')}<span>富士山即時影像 ↗</span></a>
+      <a class="btn btn-sm" href="https://fujisan.ne.jp/" target="_blank" rel="noopener">${uiIcon('mapFold')}<span>河口湖觀光網 ↗</span></a>
       <button type="button" class="btn btn-sm" id="openCarNaviFromInfoBtn">${uiIcon('taxi')}<span>河口湖車機導航</span></button>
     </div></div>
 
-  <div class="box" id="cloudSyncCard"><h3>${uiIcon('cloud')}<span>家族雲端同步（訂票與記帳）</span></h3>
+  <div class="box" id="cloudSyncCard"><h3><span class="card-hd-ic">${uiIcon('cloud')}</span><span>家族雲端同步（訂票與記帳）</span></h3>
     <div class="cloud-box">
       <div id="cloudStatusText" style="font-weight:700">${esc(cloudSync.statusSummary())}</div>
+      <div class="cloud-scope-note">同步範圍：<b>訂票進度・備忘錄・記帳與分帳</b>；個人「攜帶物品」與「每日準備提醒」僅留在本機裝置。</div>
       ${fb.projectId ? '' : '<div style="font-size:.8rem;color:var(--muted)">需先於下方「顯示設定 ＆ 離線狀態」底部開啟開發者設定填入 Firebase Project ID，即可啟用多人即時雲端同步；無網路時可用下方離線代碼與家人手動傳送。</div>'}
     </div>
     ${fb.room ? `
@@ -3728,8 +3921,8 @@ function renderInfo(){
     </div>
     <div class="pwa-mini-list">
       <div><span>版本</span><b>${APP_VERSION}</b></div>
-      <div><span>網路</span><b id="infoNetStatus">${navigator.onLine ? '✅ 在線' : '📴 離線模式'}</b></div>
-      <div><span>模式</span><b>${(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? '✅ 獨立 App' : '🌐 瀏覽器分頁'}</b></div>
+      <div><span>網路</span><b id="infoNetStatus">${navigator.onLine ? '已連線（在線）' : '離線模式'}</b></div>
+      <div><span>模式</span><b>${(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? '獨立 App（PWA）' : '瀏覽器分頁'}</b></div>
       <div><span>快取</span><span id="infoSwStatus">${esc(pwaState.swText)}</span></div>
     </div>
     <div class="info-btn-row">
@@ -3745,12 +3938,20 @@ function renderInfo(){
       </div>
     </div></div>`;
 
-  $('#toggleDevFbBtn')?.addEventListener('click', () => {
+  $('#toggleDevFbBtn')?.addEventListener('click', async () => {
     const wrap = $('#devFbWrap'), btn = $('#toggleDevFbBtn');
     if (!wrap || !btn) return;
-    const nextOpen = wrap.hidden;
-    wrap.hidden = !nextOpen;
-    btn.setAttribute('aria-expanded', String(nextOpen));
+    const opening = wrap.hidden;
+    if (opening) {
+      const ok = await openConfirmDialog({
+        title: '開啟開發者進階設定',
+        message: '一般家族使用無需修改 Firebase 設定（系統已內建預設連線）。確定要展開並編輯進階參數嗎？',
+        confirmText: '展開設定'
+      });
+      if (!ok) return;
+    }
+    wrap.hidden = !opening;
+    btn.setAttribute('aria-expanded', String(opening));
   });
   $('#saveFbCfgBtn')?.addEventListener('click', () => {
     cloudSync.setConfig({ projectId: $('#fbProjInp').value.trim(), apiKey: $('#fbKeyInp').value.trim() });
@@ -3758,11 +3959,30 @@ function renderInfo(){
     renderInfo();
     if (cloudSync.isReady()) cloudSync.syncNow(false);
   });
-  $('#joinRoomBtn')?.addEventListener('click', () => {
+  $('#joinRoomBtn')?.addEventListener('click', async () => {
+    const btn = $('#joinRoomBtn');
     const r = $('#cloudRoomInp')?.value;
-    if (!cloudSync.joinRoom(r)) return showToast('請輸入英文或數字房間碼');
-    renderInfo();
-    markDirty('booking', 'expense');
+    const clean = String(r || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!clean) return showToast('請輸入英文或數字房間碼');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.textContent = '檢查中…'; }
+    try {
+      const res = await cloudSync.probeRoom(clean);
+      if (res.status === 'error') { showToast('⚠️ ' + (res.msg || '無法檢查房間，請稍後再試')); return; }
+      if (res.status === 'not_found') {
+        const ok = await openConfirmDialog({
+          title: '查無此雲端房間',
+          message: `雲端找不到「${clean}」房間的資料。若要加入家人既有房間，請取消並檢查是否拼錯字元；確定要以此名稱新建家族房間並上傳本機進度嗎？`,
+          confirmText: '建立新房間'
+        });
+        if (!ok) return;
+      }
+      cloudSync.joinRoom(clean);
+      renderInfo();
+      markDirty('booking', 'expense');
+    } finally {
+      if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = origHtml; }
+    }
   });
   $('#cloudSyncNowBtn')?.addEventListener('click', () => cloudSync.syncNow(false));
   $('#copySyncLinkBtn')?.addEventListener('click', () => {
@@ -3832,6 +4052,8 @@ function renderInfo(){
       openPwaModal();
     }
   };
+  const printBtn = $('#printTripBtn');
+  if (printBtn) printBtn.onclick = () => { flushAllViewsForPrint(); window.print(); };
   $('#shareAppBtn').onclick = async () => {
     const shareData = {
       title: '2027 日本關東 10天9夜 家族旅行助理',
@@ -3850,23 +4072,47 @@ function renderInfo(){
     }
   };
   $('#refreshCacheBtn').onclick = async () => {
-    if (!navigator.onLine) { showToast('目前處於離線狀態，請連上網路後再更新（離線快取已保留）'); return; }
-    showToast('🔄 正在清除舊快取並載入最新版本…');
+    if (!navigator.onLine) { showToast('目前處於離線狀態，請連上網路後再檢查（離線快取已保留）'); return; }
+    const btn = $('#refreshCacheBtn');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) { btn.disabled = true; btn.classList.add('is-loading'); }
+    showToast('🔄 正在檢查伺服器是否有更新版本…');
+    let timer = null;
+    let updTimer = null;
     try {
-      if ('caches' in window) {
-        const keys = await caches.keys();
-        // Keep the offline map pack; it is versioned separately and refreshed from the maps tab
-        await Promise.all(keys.filter(k => k !== MAP_CACHE_NAME).map(k => caches.delete(k)));
-      }
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      if (ctrl) timer = setTimeout(() => ctrl.abort(), 6000);
+      const probe = await fetch('./sw.js?chk=' + Date.now(), { cache: 'no-store', signal: ctrl?.signal });
+      if (!probe || !probe.ok) throw new Error('offline');
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration();
         if (reg) {
-          await reg.update();
-          if (reg.waiting) reg.waiting.postMessage({type:'SKIP_WAITING'});
+          await Promise.race([
+            reg.update(),
+            new Promise((_, rej) => { updTimer = setTimeout(() => rej(new Error('timeout')), 8000); })
+          ]);
+          if (reg.waiting) {
+            pwaState.userRequestedSwUpdate = true;
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            return;
+          }
+          if (reg.installing) {
+            pwaState.userRequestedSwUpdate = true;
+            showToast('✨ 偵測到新版行程資料，下載完成後將自動提示更新');
+            return;
+          }
+          showToast(`✓ 目前已是最新版本（${APP_VERSION}）`);
+          return;
         }
       }
-    } catch (e) {}
-    location.replace(location.pathname + '?u=' + Date.now() + (location.hash || ''));
+      location.replace(location.pathname + '?u=' + Date.now() + (location.hash || ''));
+    } catch (e) {
+      showToast('無法連線至更新伺服器，已保留現有離線快取');
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (updTimer) clearTimeout(updTimer);
+      if (btn) { btn.disabled = false; btn.classList.remove('is-loading'); btn.innerHTML = origHtml; }
+    }
   };
 }
 
@@ -3881,9 +4127,9 @@ if (location.search.includes('u=')) {
 }
 const pwaState = {
   deferredPrompt: null,
-  swText: '尚未啟用（需透過網站伺服器或 HTTPS 開啟）'
+  swText: '尚未啟用（需透過網站伺服器或 HTTPS 開啟）',
+  userRequestedSwUpdate: false
 };
-
 function updateSwUI(msg){
   pwaState.swText = msg;
   if ($('#pwaSwStatus')) $('#pwaSwStatus').textContent = msg;
@@ -3931,7 +4177,6 @@ window.addEventListener('appinstalled', () => {
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   let swReloaded = false;
   let pendingSwWorker = null;
-  let userRequestedSwUpdate = false;
   const hadController = !!navigator.serviceWorker.controller;
 
   const showSwUpdateBar = worker => {
@@ -3946,7 +4191,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
       </div>`;
     bar.hidden = false;
     $('#swApplyUpdateBtn').onclick = () => {
-      userRequestedSwUpdate = true;
+      pwaState.userRequestedSwUpdate = true;
       bar.hidden = true;
       if (pendingSwWorker) pendingSwWorker.postMessage({ type: 'SKIP_WAITING' });
       else location.reload();
@@ -3955,7 +4200,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
   };
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!hadController || swReloaded || !userRequestedSwUpdate) return;
+    if (!hadController || swReloaded || !pwaState.userRequestedSwUpdate) return;
     swReloaded = true;
     location.reload();
   });
@@ -5228,7 +5473,6 @@ $('#calcToExpBtn')?.addEventListener('click', () => {
 });
 
 buildNav();
-buildQuickScheduleTable();
 updateNetUI();
 const ti = todayIdx();
 state.day = ti >= 0 ? ti : store.get('day', 0);
@@ -5239,13 +5483,6 @@ if (hm) state.day = Math.min(9, Math.max(0, +hm[1]-1));
 state.foodDay = String(state.day);
 state.transitDay = String(state.day + 1);
 buildPicker();
-renderDay();
-renderBookings();
-renderTimetables();
-renderFood();
-renderHotels();
-renderChecks();
-renderInfo();
 renderBanner();
 const initView = ALL_VIEWS.includes(hash) ? hash : (syncMatch ? 'info' : 'day');
 go(initView, false);
@@ -5268,14 +5505,14 @@ window.addEventListener('popstate', e => {
   else if (hDay) state.day = Math.max(0, Math.min(DAYS.length - 1, +hDay[1] - 1));
   if (nextView === 'day') {
     buildPicker();
-    renderDay();
+    dirtyViews.add('day');
   }
   go(nextView, false);
 });
 
 if (syncMatch) {
   cloudSync.joinRoom(decodeURIComponent(syncMatch[1]));
-  renderInfo();
+  markDirty('info', 'booking', 'expense');
   showToast(`☁️ 已自動加入家族同步房間「${decodeURIComponent(syncMatch[1])}」`);
   history.replaceState({ view: 'info', day: state.day }, '', '#info');
 } else if (cloudSync.isReady()) {
@@ -5296,4 +5533,4 @@ function centerChip(chip, smooth){
   p.scrollTo({left: chip.offsetLeft - p.offsetLeft - (p.clientWidth - chip.offsetWidth)/2, behavior: smooth ? 'smooth' : 'auto'});
 }
 setTimeout(() => { const c = $('#daypicker .daychip[aria-selected="true"]'); if (c) centerChip(c, false); }, 60);
-setInterval(() => { renderBanner(); if (todayIdx() === state.day) renderDay(); }, 60000);
+setInterval(() => { renderBanner(); if (todayIdx() === state.day) markDirty('day'); }, 60000);

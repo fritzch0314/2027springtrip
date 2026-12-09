@@ -143,7 +143,14 @@
 
   <!-- 住宿 -->
   <section class="view" id="v-hotel" aria-label="住宿">
-    <h2 class="sectitle sr-only-screen">🏨 住宿安排 (9晚)</h2>
+    <div class="page-hero hotel-hero">
+      <div class="bk-hero-top">
+        <div>
+          <h2 class="bk-hero-title"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20v-8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8M3 16h18M7 10V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/></svg></span><span>住宿安排 · 9 晚 4 間飯店</span></h2>
+          <div class="bk-hero-sub"><span>大行李兩段黑貓寄送 · 點司機卡直接出示給計程車</span></div>
+        </div>
+      </div>
+    </div>
     <div class="hotel-grid" id="hotels"></div>
   </section>
 
@@ -165,7 +172,7 @@
     <div class="box pack-add-bar">
       <div class="add-chk-row">
         <label class="sr-only" for="customChkInput">新增個人打包項目（僅存此裝置）</label>
-        <input id="customChkInput" type="text" placeholder="新增個人打包項目（僅存此裝置，例：兒童雪鏡）" autocomplete="off">
+        <input id="customChkInput" type="text" placeholder="新增打包項目（例：雪鏡）" autocomplete="off">
         <button type="button" class="btn primary btn-sm" id="addCustomChkBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>新增</span></button>
       </div>
     </div>
@@ -177,11 +184,12 @@
     <div class="page-hero map-hero">
       <div class="bk-hero-top">
         <div>
-          <h2 class="bk-hero-title"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5V6.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg></span><span>地圖與圖表圖庫 · 共 <b id="mapTotalCnt">24</b> 份</span></h2>
-          <div class="bk-hero-sub"><span id="mapOfflineTxt">檢查離線地圖快取狀態…</span></div>
+          <h2 class="bk-hero-title"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6.5l6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5V6.5z"/><path d="M9 4v13.5M15 6.5V20"/></svg></span><span>地圖圖庫 · 共 <b id="mapTotalCnt">24</b> 份</span></h2>
+          <div class="bk-hero-sub"><span id="mapCount" hidden>顯示 24 / 24 份圖資</span><span id="mapOfflineTxt">檢查離線地圖快取狀態…</span></div>
         </div>
         <div class="bk-hero-actions">
-          <button type="button" class="hero-pill-btn" id="mapOfflineBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg></span><span>一鍵下載離線包</span></button>
+          <button type="button" class="hero-pill-btn" id="mapOfflineBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg></span><span>下載離線包</span></button>
+          <button type="button" class="hero-pill-btn" id="mapCarNaviBtn" title="河口湖自駕車機導航（電話／MapCode）"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17H3.5a1 1 0 0 1-1-1v-4.2l1.8-4.1A2 2 0 0 1 6.1 6.5h11.8a2 2 0 0 1 1.8 1.2l1.8 4.1V16a1 1 0 0 1-1 1H19M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M9 17h6M3.5 12h17"/></svg></span><span>車機導航</span></button>
           <button type="button" class="hero-pill-btn" id="toggleMqBtn" aria-expanded="false" aria-controls="mqWrap"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜本頁</span></button>
         </div>
       </div>
@@ -193,13 +201,19 @@
     </div>
     <div class="filters hscroll" id="mapDayFilters" role="group" aria-label="依行程日篩選地圖"></div>
     <div class="filters hscroll" id="mapCatFilters" role="group" aria-label="依分類篩選地圖"></div>
-    <div class="map-count-row"><button type="button" class="chip-btn" id="mapCarNaviBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17H3.5a1 1 0 0 1-1-1v-4.2l1.8-4.1A2 2 0 0 1 6.1 6.5h11.8a2 2 0 0 1 1.8 1.2l1.8 4.1V16a1 1 0 0 1-1 1H19M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M9 17h6M3.5 12h17"/></svg></span><span>河口湖車機導航</span></button><span class="filter-count" id="mapCount"></span></div>
     <div class="maps-grid" id="mapsGrid"></div>
   </section>
 
   <!-- 緊急與設定 -->
   <section class="view" id="v-info" aria-label="緊急聯絡與設定">
-    <h2 class="sectitle sr-only-screen">🚨 緊急聯絡與設定</h2>
+    <div class="page-hero info-hero">
+      <div class="bk-hero-top">
+        <div>
+          <h2 class="bk-hero-title"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg></span><span>緊急聯絡與設定</span></h2>
+          <div class="bk-hero-sub"><span>日本報案 110／救護 119 · 家族同步與離線狀態</span></div>
+        </div>
+      </div>
+    </div>
     <div class="info-grid" id="infoGrid"></div>
   </section>
 
@@ -285,10 +299,14 @@
     <div class="taxi-ja" id="taxiJa" lang="ja"></div>
     <div class="taxi-zh" id="taxiZh"></div>
     <div class="taxi-addr" id="taxiAddr"></div>
-    <div><a class="taxi-tel" id="taxiTel" href="#"></a></div>
+    <div class="taxi-tel-row" id="taxiTelRow">
+      <span class="taxi-tel" id="taxiTel"></span>
+      <button type="button" class="btn btn-sm taxi-copy-btn" id="taxiCopyTelBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span>複製電話</span></button>
+    </div>
     <div class="taxi-tip">💡 可將電話號碼提供給司機輸入車機導航</div>
     <div class="display-actions">
       <a class="btn primary" id="taxiMapBtn" href="#" target="_blank" rel="noopener"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.3-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.7 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span>Google 地圖 ↗</span></a>
+      <button type="button" class="btn" id="taxiSpeakBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><span>朗讀目的地</span></button>
       <button type="button" class="btn" id="closeTaxiBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉畫面</span></button>
     </div>
   </div>

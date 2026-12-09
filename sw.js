@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanto-trip-2027-v72';
+const CACHE_NAME = 'kanto-trip-2027-v73';
 const MAP_CACHE = 'kanto-trip-maps-v1';
 const CORE_ASSETS = [
   './',
@@ -71,6 +71,9 @@ self.addEventListener('fetch', event => {
     event.waitUntil(mapResponse.then(() => cacheWrite, () => {}));
     return;
   }
+
+  // Never intercept service worker script itself so reachability probes bypass HTTP/SW caches
+  if (url.pathname.endsWith('/sw.js')) return;
 
   // HTML / CSS / JS / Manifest: Network-first bypassing stale HTTP cache, with offline cache fallback
   const isCode = req.mode === 'navigate' || /\.(html|css|js|json)$/i.test(url.pathname) || url.pathname.endsWith('/');
