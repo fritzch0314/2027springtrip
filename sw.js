@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kanto-trip-2027-v70';
+const CACHE_NAME = 'kanto-trip-2027-v71';
 const MAP_CACHE = 'kanto-trip-maps-v1';
 const CORE_ASSETS = [
   './',
