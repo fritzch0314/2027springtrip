@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v73',
+  version: 'v74',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -172,7 +172,7 @@ function updateFadeEl(el){
   const hasMore = el.scrollWidth > el.clientWidth + 3 && el.scrollLeft < (el.scrollWidth - el.clientWidth - 3);
   el.classList.toggle('has-fade-r', hasMore);
 }
-const HSCROLL_FADE_SEL = '.filters.hscroll, .daypicker, .day-maps-chips.hscroll, .mv-tabs, .subtabs.show';
+const HSCROLL_FADE_SEL = '.filters.hscroll, .daypicker, .day-maps-chips.hscroll, .mv-tabs, .subtabs.show, .dayhead-quick.hscroll';
 function syncHScrollFades(root = document){
   const scope = root || document;
   const list = [...scope.querySelectorAll(HSCROLL_FADE_SEL)];
@@ -642,31 +642,16 @@ function closeFontPopover(restoreFocus = false){
 function renderFontPopover(){
   const pop = $('#fontPopover');
   if (!pop) return;
-  const isDark = document.documentElement.dataset.theme === 'dark';
   pop.innerHTML = `<div class="font-pop-title">選擇文字大小</div>` + FS.map((px, i) => `
     <button type="button" class="font-pop-opt" role="menuitemradio" aria-checked="${curFs === i}" data-fs-idx="${i}">
       <span>${FS_LBL[i]}（${FS_DESC[i]}）</span>
       <small>${px}px</small>
-    </button>`).join('') + `
-    <div class="font-pop-divider"></div>
-    <div class="font-pop-title">外觀主題</div>
-    <div class="font-pop-theme" role="group" aria-label="色彩主題">
-      <button type="button" data-pop-theme="light" aria-pressed="${!isDark}">${uiIcon('sun')}<span>淺色</span></button>
-      <button type="button" data-pop-theme="dark" aria-pressed="${isDark}">${uiIcon('moon')}<span>深色</span></button>
-    </div>`;
+    </button>`).join('');
   pop.querySelectorAll('[data-fs-idx]').forEach(opt => {
     opt.onclick = e => {
       setFont(+opt.dataset.fsIdx);
       closeFontPopover(e.detail === 0);
       showToast('字級已切換為：' + FS_LBL[curFs]);
-    };
-  });
-  pop.querySelectorAll('[data-pop-theme]').forEach(btn => {
-    btn.onclick = e => {
-      setTheme(btn.dataset.popTheme);
-      renderFontPopover();
-      closeFontPopover(e.detail === 0);
-      showToast(btn.dataset.popTheme === 'dark' ? '已切換為深色模式' : '已切換為淺色模式');
     };
   });
 }
@@ -738,7 +723,11 @@ function setTheme(t){
   const hIc = $('#headerThemeIc'), hLbl = $('#headerThemeLbl'), hBtn = $('#headerThemeBtn');
   if (hIc) hIc.innerHTML = t === 'dark' ? UI_ICONS.sun : UI_ICONS.moon;
   if (hLbl) hLbl.textContent = t === 'dark' ? '淺色' : '深色';
-  if (hBtn) hBtn.setAttribute('aria-label', t === 'dark' ? '切換為淺色模式' : '切換為深色模式');
+  if (hBtn) {
+    hBtn.setAttribute('aria-label', t === 'dark' ? '切換為淺色模式' : '切換為深色模式');
+    hBtn.setAttribute('aria-pressed', String(t === 'dark'));
+    hBtn.title = t === 'dark' ? '切換為淺色模式' : '切換為深色模式';
+  }
   document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#162235' : '#1f3a5f';
   store.set('theme', t);
 }
@@ -1952,22 +1941,22 @@ function renderDay(){
   const dayMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => m.days.includes(dayNum));
   const hotelShort = d.hotel ? d.hotel.replace(/（[^）]*）/g, '').trim() : '';
   const mobileQuickHtml = (d.hotel || d.prep.length || dayMaps.length) ? `
-    <div class="dayhead-quick">
+    <div class="dayhead-quick hscroll">
       ${hObj ? `<button type="button" class="dayhead-quick-btn is-hotel" onclick="openTaxiModal('${hObj.key}')">${uiIcon('taxi')}<span>司機卡 · ${esc(hotelShort)}</span></button>`
         : (d.hotel ? `<a class="dayhead-quick-btn is-hotel" href="${mapUrl(d.hotel)}" target="_blank" rel="noopener">${uiIcon('map')}<span>${esc(hotelShort)} ↗</span></a>` : '')}
       ${d.prep.length ? `<button type="button" class="dayhead-quick-btn is-prep" id="mobilePrepToggle" aria-expanded="false" aria-controls="mobilePrepDrawer">${uiIcon('check')}<span>行前提醒</span><span class="prep-badge ${prepDone===d.prep.length?'done':''}" id="mobilePrepBadge">${prepDone}/${d.prep.length}</span></button>` : ''}
       ${dayMaps.length ? `<button type="button" class="dayhead-quick-btn is-maps" id="mobileMapsQuickBtn" aria-expanded="false" aria-controls="dayMapsBox">${uiIcon('mapFold')}<span>地圖</span><span class="prep-badge">${dayMaps.length}</span></button>` : ''}
-      ${d.prep.length ? `<div class="dayhead-prep-drawer" id="mobilePrepDrawer" hidden>
-        ${d.prep.map((x, j) => {
-          const id = `d${d.idx}-${j}`;
-          const checked = !!doneMap[id];
-          return `<label class="check ${checked?'done':''}">
-            <input type="checkbox" data-prep-id="${id}" ${checked?'checked':''}>
-            <span>${prepHtml(x)}</span>
-          </label>`;
-        }).join('')}
-      </div>` : ''}
-    </div>` : '';
+    </div>
+    ${d.prep.length ? `<div class="dayhead-prep-drawer" id="mobilePrepDrawer" hidden>
+      ${d.prep.map((x, j) => {
+        const id = `d${d.idx}-${j}`;
+        const checked = !!doneMap[id];
+        return `<label class="check ${checked?'done':''}">
+          <input type="checkbox" data-prep-id="${id}" ${checked?'checked':''}>
+          <span>${prepHtml(x)}</span>
+        </label>`;
+      }).join('')}
+    </div>` : ''}` : '';
 
   $('#dayhead').innerHTML = `
     <div class="row1">
@@ -2006,22 +1995,15 @@ function renderDay(){
   }).join('');
   $('#filters').querySelectorAll('button').forEach(b => b.onclick = () => { if (b.disabled) return; state.filter = b.dataset.f; renderDay(); });
 
-  // 一次性可點擊地名小提示（長輩防迷路）
+  // 一次性可點擊地名小提示（長輩防迷路；若有上方倒數/當日橫幅則延後至第 2 筆行程後插入，避免首屏雙條堆疊）
   const tipBar = $('#placeTipBar');
-  if (tipBar){
-    if (!store.get('place_tip_seen', false)){
-      tipBar.innerHTML = `<div class="place-tip">
-        <span>💡 點虛線地名看<b>日文、發音與地圖</b></span>
-        <button type="button" id="dismissPlaceTipBtn">知道了</button>
-      </div>`;
-      $('#dismissPlaceTipBtn').onclick = () => {
-        store.set('place_tip_seen', true);
-        tipBar.innerHTML = '';
-      };
-    } else {
-      tipBar.innerHTML = '';
-    }
-  }
+  const showPlaceTip = !store.get('place_tip_seen', false);
+  const hasBanner = !!$('#banner')?.childElementCount;
+  const placeTipHtml = `<div class="place-tip">
+    <span>💡 點虛線地名看<b>日文、發音與地圖</b></span>
+    <button type="button" id="dismissPlaceTipBtn">知道了</button>
+  </div>`;
+  if (tipBar) tipBar.innerHTML = (showPlaceTip && !hasBanner) ? placeTipHtml : '';
 
   // 今日地圖與圖表快捷列（手機預設隱藏於快按列後方以保護首屏行程能見度，點擊展開）
   const dayMapsBar = $('#dayMapsBar');
@@ -2087,7 +2069,7 @@ function renderDay(){
 
   let nextIdx = -1;
   if (isToday) nextIdx = d.parsed.findIndex((x,i) => x.start !== null && i !== nowIdx && x.start > nowMin && i > nowIdx);
-  $('#timeline').innerHTML = list.map(({p,i}) => {
+  const evHtmlItems = list.map(({p,i}) => {
     const past = isToday && p.start !== null && i !== nowIdx && (nowIdx >= 0 ? i < nowIdx : p.start <= nowMin);
     const isNext = isToday && i === nextIdx;
     const matchedMeal = findMatchingMeal(d, p);
@@ -2198,7 +2180,16 @@ function renderDay(){
           <div class="meal-drawer-body">${renderMealTiersHTML(matchedMeal, d.map)}</div>
         </details>` : ''}
       </div></li>`;
-  }).join('') || '<li class="exp-empty">此類別今天沒有項目</li>';
+  });
+  if (showPlaceTip && hasBanner && evHtmlItems.length > 0) {
+    evHtmlItems.splice(Math.min(2, evHtmlItems.length), 0, `<li class="place-tip-li">${placeTipHtml}</li>`);
+  }
+  $('#timeline').innerHTML = evHtmlItems.join('') || '<li class="exp-empty">此類別今天沒有項目</li>';
+  $('#dismissPlaceTipBtn')?.addEventListener('click', () => {
+    store.set('place_tip_seen', true);
+    if (tipBar) tipBar.innerHTML = '';
+    $('#timeline .place-tip-li')?.remove();
+  });
 
   $('#timeline').querySelectorAll('[data-expand-chips]').forEach(btn => {
     btn.onclick = () => {
@@ -2292,6 +2283,7 @@ function renderDay(){
     bindPrepSync($('#side'));
     bindPrepSync($('#mobilePrepDrawer'));
   }
+  requestAnimationFrame(() => syncHScrollFades($('#v-day')));
 }
 
 // 滑動切換日期
@@ -4184,7 +4176,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     updateSwUI('✨ 有新版行程資料已就緒，點選通知即可套用');
     const bar = $('#swUpdateBar');
     if (!bar) return;
-    bar.innerHTML = `<span class="sw-upd-msg">✨ 有新版行程與功能可套用</span>
+    bar.innerHTML = `<span class="sw-upd-msg">${uiIcon('refresh')}<span>有新版行程與功能可套用</span></span>
       <div class="sw-upd-actions">
         <button type="button" class="sw-upd-btn primary" id="swApplyUpdateBtn">立即更新</button>
         <button type="button" class="sw-upd-btn ghost" id="swDismissUpdateBtn">稍後</button>
