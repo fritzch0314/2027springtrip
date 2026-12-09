@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v71',
+  version: 'v72',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -329,9 +329,10 @@ function openChoiceDialog({ title = '請選擇', message = '', choices = [] }){
       </div>`;
     $('#dialogBody').querySelectorAll('[data-choice]').forEach(b => {
       b.onclick = () => {
-        const chosen = choices[+b.dataset.choice]?.value ?? null;
+        const choice = choices[+b.dataset.choice];
+        const chosen = choice?.value ?? null;
         finishDialog(chosen);
-        closeModal('#dialogModal');
+        closeModal('#dialogModal', choice?.keepHistory ? { keepHistory: true } : {});
       };
     });
     $('#dlgCancelBtn').onclick = () => { finishDialog(null); closeModal('#dialogModal'); };
@@ -361,7 +362,7 @@ function openMembersDialog(currentMembers){
         <div class="member-tags" id="dlgMemberTags">
           ${list.map((name, idx) => {
             const isAdult = adultSet.has(name);
-            return `<span class="member-tag"><span>${esc(name)}</span><button type="button" class="member-role-btn ${isAdult ? 'is-adult' : ''}" data-role="${idx}" title="點擊切換大人／小孩">${isAdult ? '大人' : '小孩'}</button><button type="button" data-rm="${idx}" aria-label="移除 ${esc(name)}">${uiIcon('close')}</button></span>`;
+            return `<span class="member-tag"><span>${esc(name)}</span><button type="button" class="member-role-btn" data-role="${idx}" aria-pressed="${isAdult}" aria-label="${esc(name)}：${isAdult ? '大人' : '小孩'}，點擊切換" title="點擊切換大人／小孩">${isAdult ? '大人' : '小孩'}</button><button type="button" data-rm="${idx}" aria-label="移除 ${esc(name)}">${uiIcon('close')}</button></span>`;
           }).join('') || '<span style="color:var(--muted);font-size:.86rem">尚未加入成員</span>'}
         </div>
         <div class="member-add-row">
@@ -551,13 +552,16 @@ function renderMealTiersHTML(meal, mapArea){
           `<button type="button" class="meal-place-btn" data-place-name="${esc(part)}" data-place-area="${esc(mapArea || '')}" data-place-note="${esc(r.note || '')}" title="點此查看日文店名與語音發音">${esc(part)}</button>`
         ).join('<span class="meal-place-sep" aria-hidden="true">／</span>');
         const mapQ = lookupPlaceInfo(parts[0])?.q || (parts[0].split(/[／/（(]/)[0].trim() + (mapArea ? ' ' + mapArea : ''));
+        const actionHtml = parts.length === 1
+          ? `<a class="map-mini" href="${mapUrl(mapQ)}" target="_blank" rel="noopener">${uiIcon('map')}<span>地圖 ↗</span></a>`
+          : `<span class="meal-multi-hint">點店名查地圖</span>`;
         return `
         <li class="meal-item">
           <div class="meal-item-txt">
             <div class="meal-place-row">${btnsHtml}</div>
             ${r.note ? `<small>${esc(r.note)}</small>` : ''}
           </div>
-          <a class="map-mini" href="${mapUrl(mapQ)}" target="_blank" rel="noopener">${uiIcon('map')}<span>地圖 ↗</span></a>
+          ${actionHtml}
         </li>`;
       }).join('')}</ul>
     </div>`;
@@ -974,8 +978,8 @@ const GUIDE_MODALS = {
     title: '🚉 東京站 1F → 八重洲南口 8 號站牌動線圖',
     html: () => `
       <div class="vg-grid3">
-        <div class="vg-box green"><b>① 北陸新幹線 20–23 月台</b><br>10:22 抵達下車<br>出<b>「新幹線南のりかえ口」</b>(1F)</div>
-        <div class="vg-box blue"><b>② 買便當 ＆ 出站</b><br>🍱 <b>大丸東京 B1</b>（10:00開）在北口/中央口側，買完往南步 3–4 分 → 經南通路出<b>「八重洲南口」</b>直通屋外 1F</div>
+        <div class="vg-box green"><b>① 北陸新幹線 20–23 月台</b><br>10:22 抵達下車<br>走<b>「新幹線南のりかえ口」</b>(1F)</div>
+        <div class="vg-box blue"><b>② 買便當 ＆ 出站</b><br>🍱 首選出口旁<b>「駅弁屋 祭 セレクト」</b>10 分買齊再出<b>「八重洲南口」</b>。<br><small>備案：<b>大丸東京 B1</b>（10:00 開）於北口／中央口側，往南步 3–4 分至南口</small></div>
         <div class="vg-box" style="border-color:#dc2626"><b>③ JR 高速巴士總站 (1F 屋外)</b><br><div style="background:#dc2626;color:#fff;border-radius:8px;padding:.35rem .5rem;font-weight:900;text-align:center;margin:.3rem 0">★ 8 番のりば（河口湖 119 號）</div><small>勿跑錯鐵鋼大樓！9 番旁有廁所，車程 2h07m 無停靠上車前先如廁</small></div>
       </div>`
   },
@@ -992,36 +996,36 @@ const GUIDE_MODALS = {
       <div class="vg-note">🎟️ <b>晴空塔門票折扣提醒：</b>須在「點餐或購買前」先出示門票，結帳時才拿出恕不適用！</div>`
   },
   kawagoeLoop: {
-    title: '🗺️ 川越一日無回頭路環線圖 ＆ 兩大地雷提醒',
+    title: '🗺️ 川越一日無回頭路動線圖（主力分搭 2 台計程車）',
     html: () => `
-      <svg class="vg-svg" viewBox="0 0 600 205" role="img" aria-label="川越一日無回頭路環線圖">
+      <svg class="vg-svg" viewBox="0 0 600 205" role="img" aria-label="川越一日無回頭路動線圖">
         <rect x="0" y="0" width="600" height="205" fill="var(--surface)"/>
         <polyline points="85,165 255,165 425,165 510,96 390,36 225,36 90,96 85,165" fill="none" stroke="var(--svg-orange)" stroke-width="3.5" stroke-dasharray="7,5"/>
         <rect x="18" y="142" width="132" height="44" rx="8" fill="#1e293b" stroke="var(--line)" stroke-width="1.5"/>
-        <text x="84" y="161" font-size="12.5" fill="#fff" font-weight="900" text-anchor="middle">🚆 川越站東口</text>
-        <text x="84" y="177" font-size="10.5" fill="#cbd5e1" text-anchor="middle">09:10 西武本52發</text>
+        <text x="84" y="161" font-size="12.5" fill="#fff" font-weight="900" text-anchor="middle">🚆 川越站</text>
+        <text x="84" y="177" font-size="10.5" fill="#cbd5e1" text-anchor="middle">09:50 分搭 2 台計程車</text>
         <rect x="182" y="142" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--svg-orange)" stroke-width="2"/>
-        <text x="254" y="161" font-size="12" fill="var(--svg-orange)" font-weight="900" text-anchor="middle">① 喜多院・五百羅漢</text>
-        <text x="254" y="177" font-size="10.5" fill="var(--muted)" text-anchor="middle">東側 T2 喜多院前 10:08</text>
+        <text x="254" y="161" font-size="12" fill="var(--svg-orange)" font-weight="900" text-anchor="middle">① 冰川神社／喜多院</text>
+        <text x="254" y="177" font-size="10.5" fill="var(--muted)" text-anchor="middle">計程車直達（約 10 分）</text>
         <rect x="352" y="142" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--svg-orange)" stroke-width="2"/>
-        <text x="424" y="161" font-size="12" fill="var(--svg-orange)" font-weight="900" text-anchor="middle">② 川越城本丸御殿</text>
-        <text x="424" y="177" font-size="10.5" fill="var(--muted)" text-anchor="middle">T7 博物館前 10:18 抵</text>
+        <text x="424" y="161" font-size="12" fill="var(--svg-orange)" font-weight="900" text-anchor="middle">② 藏造一番街（北）</text>
+        <text x="424" y="177" font-size="10.5" fill="var(--muted)" text-anchor="middle">11:45 鰻魚／蕎麥午餐</text>
         <rect x="444" y="72" width="142" height="44" rx="8" fill="var(--surface)" stroke="var(--svg-red)" stroke-width="2"/>
-        <text x="515" y="91" font-size="12" fill="var(--svg-red)" font-weight="900" text-anchor="middle">③ 冰川神社 (北端)</text>
-        <text x="515" y="107" font-size="10.5" fill="var(--muted)" text-anchor="middle">釣鯛魚籤・繪馬隧道</text>
+        <text x="515" y="91" font-size="12" fill="var(--svg-red)" font-weight="900" text-anchor="middle">③ 菓子屋橫丁 &amp; 吉伊</text>
+        <text x="515" y="107" font-size="10.5" fill="var(--muted)" text-anchor="middle">ちいかわもぐもぐ本舗</text>
         <rect x="318" y="14" width="148" height="44" rx="8" fill="var(--surface)" stroke="var(--svg-amber)" stroke-width="2"/>
-        <text x="392" y="33" font-size="12" fill="var(--svg-amber)" font-weight="900" text-anchor="middle">④ 菓子屋橫丁 &amp; 吉伊</text>
-        <text x="392" y="49" font-size="10.5" fill="var(--muted)" text-anchor="middle">ちいかわもぐもぐ本舗</text>
+        <text x="392" y="33" font-size="12" fill="var(--svg-amber)" font-weight="900" text-anchor="middle">④ 時之鐘・鐘樓星巴克</text>
+        <text x="392" y="49" font-size="10.5" fill="var(--muted)" text-anchor="middle">一番街南段午後漫步</text>
         <rect x="150" y="14" width="148" height="44" rx="8" fill="var(--surface)" stroke="var(--svg-amber)" stroke-width="2"/>
-        <text x="224" y="33" font-size="12" fill="var(--svg-amber)" font-weight="900" text-anchor="middle">⑤ 藏造一番街・時之鐘</text>
-        <text x="224" y="49" font-size="10.5" fill="var(--muted)" text-anchor="middle">鰻魚午餐・鐘樓星巴克</text>
+        <text x="224" y="33" font-size="12" fill="var(--svg-amber)" font-weight="900" text-anchor="middle">⑤ 大正浪漫通→熊野神社</text>
+        <text x="224" y="49" font-size="10.5" fill="var(--muted)" text-anchor="middle">順遊散步收尾</text>
         <rect x="18" y="72" width="144" height="44" rx="8" fill="var(--surface)" stroke="var(--svg-blue)" stroke-width="2"/>
-        <text x="90" y="91" font-size="12" fill="var(--svg-blue)" font-weight="900" text-anchor="middle">⑥ 浪漫通→熊野神社</text>
-        <text x="90" y="107" font-size="10.5" fill="var(--svg-blue)" font-weight="700" text-anchor="middle">W5 蓮馨寺 16:45 回站</text>
+        <text x="90" y="91" font-size="11.5" fill="var(--svg-blue)" font-weight="900" text-anchor="middle">🚕 16:15 兩台計程車</text>
+        <text x="90" y="107" font-size="10.5" fill="var(--svg-blue)" font-weight="700" text-anchor="middle">返川越站搭東武回池袋</text>
       </svg>
-      <div class="vg-note warn">⚠️ <b>川越搭公車兩大地雷：</b><br>
-        1. 西武下車「喜多院入口」在西側，東武名03「<b>T2 喜多院前</b>」在東側近成田山。<br>
-        2. 認明「<b>東武バス（橙藍標誌）</b>」，勿搭錯橘白色 Eagle Bus；全程刷 Suica 最省錢。
+      <div class="vg-note warn">💡 <b>交通主力與公車備案提醒：</b><br>
+        1. 6 人去回程主力分搭 <b>2 台計程車</b>（車站↔冰川神社／熊野神社皆約 8–10 分），省時免等車。<br>
+        2. 若改搭公車：認明「<b>東武バス（橙藍標誌）</b>」名 03 路線（東側 <b>T2 喜多院前</b>／W5 蓮馨寺），勿搭錯橘白色 Eagle Bus；西武「喜多院入口」在西側。
       </div>`
   },
   carNavi: {
@@ -1349,6 +1353,14 @@ function openMapViewer(mapId, pageIdx = 0){
    ========================================================= */
 let mapOfflineBusy = false;
 
+function getAllMapPageUrls(){
+  const urls = [];
+  (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).forEach(m => {
+    (m.pages || []).forEach(p => { if (p.src) urls.push(p.src); });
+  });
+  return Array.from(new Set(urls));
+}
+
 function getAllMapAssetUrls(){
   const urls = [];
   (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).forEach(m => {
@@ -1380,36 +1392,37 @@ async function refreshMapOfflineStatus(){
   const bar = $('#mapOfflineBar');
   const btn = $('#mapOfflineBtn');
   if (!txt || !bar || !btn) return;
-  const allUrls = getAllMapAssetUrls();
-  const totalBytes = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : [])
-    .reduce((acc, m) => acc + (m.pages || []).reduce((s, p) => s + (p.bytes || 0), 0), 0);
+  const maps = typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : [];
+  const pageUrls = getAllMapPageUrls();
+  const totalBytes = maps.reduce((acc, m) => acc + (m.pages || []).reduce((s, p) => s + (p.bytes || 0), 0), 0);
   const totalMB = (totalBytes / (1024 * 1024)).toFixed(1);
 
   if (!('caches' in window)) {
-    txt.textContent = `本瀏覽器不支援離線快取，仍可線上縮放檢視（共 ${allUrls.length} 張圖）`;
+    txt.textContent = `本瀏覽器不支援離線快取，仍可線上縮放檢視（共 ${maps.length} 份・${pageUrls.length} 頁）`;
     bar.style.width = '0%';
     btn.hidden = true;
     return;
   }
   const cachedSet = await getCachedMapUrlSet();
-  const doneCount = allUrls.filter(u => cachedSet.has(u)).length;
-  const pct = allUrls.length ? Math.round(doneCount / allUrls.length * 100) : 0;
+  const readyPages = pageUrls.filter(u => cachedSet.has(u)).length;
+  const readyMaps = maps.filter(m => (m.pages || []).length && (m.pages || []).every(p => cachedSet.has(p.src))).length;
+  const pct = pageUrls.length ? Math.round(readyPages / pageUrls.length * 100) : 0;
   bar.style.width = `${pct}%`;
 
-  if (doneCount >= allUrls.length && allUrls.length > 0) {
-    txt.textContent = `✓ 已完整離線快取（${doneCount} / ${allUrls.length} 張圖・約 ${totalMB} MB），無網路也能順暢查看`;
+  if (readyPages >= pageUrls.length && pageUrls.length > 0) {
+    txt.textContent = `✓ 已完整離線 ${readyMaps} / ${maps.length} 份（${readyPages} / ${pageUrls.length} 頁・約 ${totalMB} MB），無網路也能順暢縮放`;
     btn.innerHTML = `${uiIcon('check')}<span>已全部離線（檢查更新）</span>`;
-  } else if (doneCount > 0) {
-    txt.textContent = `已離線快取 ${doneCount} / ${allUrls.length} 張圖（${pct}%）· 建議行前於 Wi-Fi 下一次預載（約 ${totalMB} MB）`;
-    btn.innerHTML = `${uiIcon('download')}<span>下載剩餘離線圖（${allUrls.length - doneCount}）</span>`;
+  } else if (readyPages > 0) {
+    txt.textContent = `已離線 ${readyMaps} / ${maps.length} 份（${readyPages} / ${pageUrls.length} 頁，${pct}%）· 建議行前於 Wi-Fi 下載完成`;
+    btn.innerHTML = `${uiIcon('download')}<span>下載剩餘離線圖（${pageUrls.length - readyPages} 頁）</span>`;
   } else {
-    txt.textContent = `尚未預載離線地圖 · 建議行前於 Wi-Fi 下按一鍵下載（約 ${totalMB} MB，不影響首屏速度）`;
+    txt.textContent = `已離線 0 / ${maps.length} 份（0 / ${pageUrls.length} 頁）· 建議行前於 Wi-Fi 下按一鍵下載（約 ${totalMB} MB）`;
     btn.innerHTML = `${uiIcon('download')}<span>一鍵下載離線包</span>`;
   }
 
   document.querySelectorAll('[data-map-offline]').forEach(el => {
     const mid = el.dataset.mapOffline;
-    const m = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).find(x => x.id === mid);
+    const m = maps.find(x => x.id === mid);
     if (!m) return;
     const ready = (m.pages || []).every(p => cachedSet.has(p.src));
     el.hidden = !ready;
@@ -1425,17 +1438,21 @@ async function downloadAllMapsOffline(){
   const btn = $('#mapOfflineBtn');
   const txt = $('#mapOfflineTxt');
   const bar = $('#mapOfflineBar');
-  const allUrls = getAllMapAssetUrls();
+  const maps = typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : [];
+  const allAssets = getAllMapAssetUrls();
+  const pageSet = new Set(getAllMapPageUrls());
+  const pageTotal = pageSet.size;
   const cache = await caches.open(MAP_CACHE_NAME);
   const cachedSet = await getCachedMapUrlSet();
-  const missing = allUrls.filter(u => !cachedSet.has(u));
+  const missingAssets = allAssets.filter(u => !cachedSet.has(u));
+  const missingPagesCount = [...pageSet].filter(u => !cachedSet.has(u)).length;
   // Everything already cached → "check for updates": re-fetch all so regenerated maps replace stale copies
-  const isRefresh = !missing.length;
-  const todo = isRefresh ? allUrls : missing;
+  const isRefresh = !missingAssets.length;
+  const todo = isRefresh ? allAssets : missingAssets;
 
-  let finished = allUrls.length - todo.length;
+  let finishedPages = isRefresh ? 0 : (pageTotal - missingPagesCount);
   let failed = 0;
-  if (btn) { btn.disabled = true; btn.textContent = `下載中 ${finished}/${allUrls.length}…`; }
+  if (btn) { btn.disabled = true; btn.textContent = `下載中 ${finishedPages}/${pageTotal}…`; }
 
   const CONCURRENCY = 4;
   let cursor = 0;
@@ -1449,18 +1466,20 @@ async function downloadAllMapsOffline(){
       } catch(_) {
         failed++;
       }
-      finished++;
-      const pct = Math.round(finished / allUrls.length * 100);
-      if (bar) bar.style.width = `${pct}%`;
-      if (txt) txt.textContent = `正在下載離線地圖包… ${finished} / ${allUrls.length}（${pct}%）`;
-      if (btn) btn.textContent = `下載中 ${pct}%…`;
+      if (pageSet.has(url)) {
+        finishedPages++;
+        const pct = pageTotal ? Math.round(finishedPages / pageTotal * 100) : 0;
+        if (bar) bar.style.width = `${pct}%`;
+        if (txt) txt.textContent = `正在下載離線地圖包… ${finishedPages} / ${pageTotal} 頁（${pct}%）`;
+        if (btn) btn.textContent = `下載中 ${pct}%…`;
+      }
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   mapOfflineBusy = false;
   if (btn) btn.disabled = false;
   await refreshMapOfflineStatus();
-  showToast(failed ? `下載完成，但有 ${failed} 張失敗，請再點一次補抓` : (isRefresh ? '✓ 已檢查並更新全部 24 份離線地圖' : '✓ 全部 24 份地圖離線包下載完成！'));
+  showToast(failed ? `下載完成，但有 ${failed} 張失敗，請再點一次補抓` : (isRefresh ? `✓ 已檢查並更新全部 ${maps.length} 份離線地圖` : `✓ 全部 ${maps.length} 份地圖離線包下載完成！`));
 }
 
 function jumpToMapsDay(dayNum){
@@ -2022,7 +2041,6 @@ function renderDay(){
       pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('arakurayama-map')">${uiIcon('map')}<span>忠靈塔＆停車場圖</span></button>`);
       pills.push(`<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button>`);
     }
-    if (dayNum === 7 && p.text.includes('忍野八海')) pills.push(`<button type="button" class="chip-btn" onclick="openMapViewer('oshino-hakkai-map')">${uiIcon('map')}<span>忍野八海停車場圖</span></button>`);
     if (dayNum === 8 && p.text.includes('計程車') && p.text.includes('&Here')) {
       pills.push(`<button type="button" class="chip-btn" onclick="openTaxiModal('andhere')">${uiIcon('taxi')}<span>秀給司機看（&amp;Here）</span></button>`);
     }
@@ -2052,7 +2070,7 @@ function renderDay(){
       const dedupTt = p.ttIds.filter(tid => {
         if (!p.bkId) return true;
         const tObj = TIMETABLES.find(x => x.id === tid);
-        return !(tObj && tObj.bkId === p.bkId && /線上購票|e-ticket/i.test(tObj.title));
+        return !(tObj && /線上購票|e-ticket/i.test(tObj.title));
       });
       dedupTt.slice(0, 2).forEach(tid => pills.push(`<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>${esc(timetableChipLabel(tid))}</span></button>`));
     }
@@ -2757,6 +2775,7 @@ function openPhraseModal(p){
   $('#mZh').textContent = item.zh;
   $('#mJa').textContent = item.ja;
   $('#mRo').textContent = item.ro || '';
+  $('#mRo').style.display = item.ro ? 'block' : 'none';
   openModal('#phraseModal');
 }
 
@@ -2788,17 +2807,27 @@ function renderFood(){
   $('#foodDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.foodDay = b.dataset.fd; renderFood(); });
   scrollActiveFilter('#foodDayFilters');
 
+  const mealBlockTiers = tb => {
+    const set = new Set();
+    if (tb?.tier) set.add(tb.tier);
+    const m = String(tb?.label || '').match(/【([^】]+)】/);
+    if (m) (m[1].match(/[ABC]/g) || []).forEach(t => set.add(t));
+    return set;
+  };
   const totalMealsAll = DAYS.reduce((acc, d) => acc + (d.meals ? d.meals.length : 0), 0);
   const tierCounts = { all: 0, A: 0, B: 0, C: 0, tablet: 0 };
   DAYS.forEach((d,i) => {
     if (state.foodDay !== 'all' && +state.foodDay !== i) return;
     (d.meals || []).forEach(m => {
       m.tiers.forEach(tb => {
+        const blockTiers = mealBlockTiers(tb);
         tb.list.forEach(r => {
           const hay = (r.name + ' ' + r.note + ' ' + m.slot + ' ' + tb.label).toLowerCase();
           if (q && !hay.includes(q)) return;
           tierCounts.all++;
-          if (tb.tier === 'A' || tb.tier === 'B' || tb.tier === 'C') tierCounts[tb.tier]++;
+          if (blockTiers.has('A')) tierCounts.A++;
+          if (blockTiers.has('B')) tierCounts.B++;
+          if (blockTiers.has('C')) tierCounts.C++;
           if (/(中文|繁中|中英|三語|平板|多語|觸控|售票機)/.test(hay)) tierCounts.tablet++;
         });
       });
@@ -2823,9 +2852,8 @@ function renderFood(){
     if (state.foodDay !== 'all' && +state.foodDay !== i) return;
     (d.meals || []).forEach(m => {
       const filteredTiers = m.tiers.map(tb => {
-        if (state.foodTier === 'A' && tb.tier !== 'A') return null;
-        if (state.foodTier === 'B' && tb.tier !== 'B') return null;
-        if (state.foodTier === 'C' && tb.tier !== 'C') return null;
+        const blockTiers = mealBlockTiers(tb);
+        if ((state.foodTier === 'A' || state.foodTier === 'B' || state.foodTier === 'C') && !blockTiers.has(state.foodTier)) return null;
         const list = tb.list.filter(r => {
           const hay = (r.name + ' ' + r.note + ' ' + m.slot + ' ' + tb.label).toLowerCase();
           if (state.foodTier === 'tablet' && !/(中文|繁中|中英|三語|平板|多語|觸控|售票機)/.test(hay)) return false;
@@ -3537,6 +3565,7 @@ const cloudSync = (() => {
     Object.keys(notes).forEach(k => { const fk = 'bk_notes:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     Object.keys(sub).forEach(k => { const fk = 'bk_sub:' + k; if (!meta[fk]) meta[fk] = now; if (!p.stateKeys.includes(fk)) p.stateKeys.push(fk); });
     if (store.get('exp_members', null)) { if (!meta.exp_members) meta.exp_members = now; if (!p.stateKeys.includes('exp_members')) p.stateKeys.push('exp_members'); }
+    if (Array.isArray(store.get('exp_adults', null))) { if (!meta.exp_adults) meta.exp_adults = now; if (!p.stateKeys.includes('exp_adults')) p.stateKeys.push('exp_adults'); }
     if (Object.keys(store.get('exp_settled', {})).length) { if (!meta.exp_settled) meta.exp_settled = now; if (!p.stateKeys.includes('exp_settled')) p.stateKeys.push('exp_settled'); }
     EXP.rawList().forEach(e => { const id = String(e.id); if (!p.expIds.includes(id)) p.expIds.push(id); });
     setMeta(meta);
@@ -3570,6 +3599,7 @@ function encodeSyncCode(){
     bk_sub: store.get('bk_sub', {}),
     exp_list: EXP.rawList(),
     exp_members: store.get('exp_members', null),
+    exp_adults: store.get('exp_adults', null),
     exp_settled: EXP.settled()
   };
   const bytes = new TextEncoder().encode(JSON.stringify(payload));
@@ -3600,6 +3630,7 @@ function applySyncCode(raw){
     if (data.bk_notes && typeof data.bk_notes === 'object') store.set('bk_notes', { ...store.get('bk_notes', {}), ...data.bk_notes });
     if (data.bk_sub && typeof data.bk_sub === 'object') store.set('bk_sub', { ...store.get('bk_sub', {}), ...data.bk_sub });
     if (Array.isArray(data.exp_members) && data.exp_members.length) store.set('exp_members', data.exp_members);
+    if (Array.isArray(data.exp_adults)) store.set('exp_adults', data.exp_adults);
     if (data.exp_settled && typeof data.exp_settled === 'object') EXP.saveSettled({ ...EXP.settled(), ...data.exp_settled });
     if (Array.isArray(data.exp_list)) {
       const merged = new Map(EXP.rawList().map(e => [String(e.id), e]));
@@ -4187,6 +4218,7 @@ const expState = {
   cur: 'JPY',
   method: '現金',
   selectedCat: '🍜 餐飲',
+  lastDay: null,
   selectedPayer: null,
   selectedSplit: null,
   prefillJpy: null
@@ -4293,7 +4325,14 @@ function openExpModal(editId = null){
   const editing = editId ? list.find(e => e.id === editId) : null;
   if (editId && !editing) expState.editId = null;
 
-  const formDay = editing ? editing.day : (expState.day !== 'all' ? +expState.day : (todayIdx() >= 0 ? todayIdx() + 1 : state.day + 1));
+  const defaultNewDay = expState.day !== 'all'
+    ? +expState.day
+    : (todayIdx() >= 0
+      ? todayIdx() + 1
+      : (expState.lastDay !== null
+        ? expState.lastDay
+        : (jstNow().date < DAYS[0].date ? 0 : state.day + 1)));
+  const formDay = editing ? editing.day : defaultNewDay;
   const formCur = editing ? (editing.origCur || 'JPY') : expState.cur;
   const formAmt = editing ? (editing.origAmt ?? editing.jpy) : (expState.prefillJpy ?? '');
   const formCat = editing ? expDetectCat(editing) : expState.selectedCat;
@@ -4353,7 +4392,13 @@ function openExpModal(editId = null){
             </span>
           </div>
           <div class="exp-member-pills" id="expWho" aria-describedby="expSplitErr">
-            ${m.map(n => `<button type="button" data-s="${esc(n)}" aria-pressed="${formSplit.includes(n)}">${esc(n)}</button>`).join('')}
+            ${(() => {
+              const adultSet = new Set(getExpAdults(m));
+              return m.map(n => {
+                const isKid = !adultSet.has(n);
+                return `<button type="button" data-s="${esc(n)}" aria-pressed="${formSplit.includes(n)}"${isKid ? ` aria-label="${esc(n)}（小孩）" title="小孩成員（可於管理成員調整身分）"` : ''}>${esc(n)}${isKid ? '<span class="kid-tag" aria-hidden="true">小</span>' : ''}</button>`;
+              }).join('');
+            })()}
           </div>
           <div class="exp-field-err" id="expSplitErr" role="alert" hidden></div>
         </div>
@@ -4370,7 +4415,6 @@ function openExpModal(editId = null){
         </div>
       </div>
 
-      <button type="submit" class="btn primary exp-mob-submit">${editing ? '儲存變更' : '儲存花費'}</button>
       <button type="submit" hidden aria-hidden="true"></button>
     </form>`;
 
@@ -4501,6 +4545,7 @@ function openExpModal(editId = null){
       showToast(`✅ 已記帳：${desc} ${amtLbl}`);
     }
     EXP.saveRaw(nextList);
+    if (!editing) expState.lastDay = entry.day;
     cloudSync.recordExpense(entry);
     closeExpModal();
     renderExp();
@@ -4531,7 +4576,7 @@ function renderExp(){
   if (expState.day !== 'all' && !dayCounts[Number(expState.day)]) expState.day = 'all';
   const activeDayKeys = Object.keys(dayCounts).map(Number).sort((a, b) => a - b);
 
-  const showFilterBar = expState.filterOpen;
+  const showFilterBar = list.length > 0 && expState.filterOpen;
 
   // Category totals & SVG donut chart
   const catTotals = {};
@@ -4587,10 +4632,10 @@ function renderExp(){
         <div class="box exp-card">
           <div class="exp-card-hd" style="margin-bottom:.4rem">
             <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('list')}<span>花費明細</span></h3>
-            <div style="display:flex;gap:.3rem;align-items:center">
-              <button type="button" class="exp-ghost-btn exp-mob-members-btn" id="expNamesQuick">${uiIcon('users')}<span>成員</span></button>
+            <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.3rem;align-items:center">
+              <button type="button" class="exp-ghost-btn exp-mob-tools-btn" id="expToolsQuick">${uiIcon('settings')}<span>工具</span></button>
               <button type="button" class="exp-ghost-btn" id="expResetFilter" hidden>${uiIcon('close')}<span>清除</span></button>
-              <button type="button" class="exp-ghost-btn" id="expToggleFilter"${!list.length ? ' disabled aria-disabled="true"' : ''}>${uiIcon('filter')}<span>篩選</span></button>
+              <button type="button" class="exp-ghost-btn" id="expToggleFilter"${!list.length ? ' hidden' : ''}>${uiIcon('filter')}<span>篩選</span></button>
             </div>
           </div>
 
@@ -4780,7 +4825,7 @@ function renderExp(){
     const filteredTotalTwd = filtered.reduce((acc, e) => acc + EXP.twdOf(e, rate), 0);
 
     const resetBtn = $('#expResetFilter');
-    if (resetBtn) resetBtn.hidden = !isFiltered;
+    if (resetBtn) resetBtn.hidden = !list.length || !isFiltered;
     const toggleBtn = $('#expToggleFilter');
     if (toggleBtn) {
       toggleBtn.innerHTML = `${uiIcon('filter')}<span>篩選${advFilterCount ? ` (${advFilterCount})` : ''}</span>`;
@@ -4839,16 +4884,14 @@ function renderExp(){
           </ul>
         </div>`;
       }).join('') : `<div class="exp-empty">
-        <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點一下馬上開始自動分帳！'}</div>
+        <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點上方「+ 記一筆」即可開始自動分帳。'}</div>
         ${!list.length ? `<div class="exp-empty-acts">
-          <button type="button" class="btn btn-sm" id="expEmptyAddBtn">${uiIcon('plus')}<span>新增第一筆記帳</span></button>
           <button type="button" class="btn btn-sm" id="expEmptyImportBtn">${uiIcon('upload')}<span>匯入 CSV</span></button>
         </div>` : ''}
       </div>`}
       ${sortedGroupKeys.length ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可編輯或刪除</div>` : ''}
     `;
 
-    dyn.querySelector('#expEmptyAddBtn')?.addEventListener('click', () => openExpModal(null));
     dyn.querySelector('#expEmptyImportBtn')?.addEventListener('click', () => $('#expCsvFile')?.click());
     dyn.querySelector('#expClearMember')?.addEventListener('click', () => {
       expState.member = 'all';
@@ -5049,8 +5092,11 @@ function renderExp(){
       const stamped = items.map(it => ({ ...it, updatedAt: now, deleted: false }));
       if (extraMembers.length){
         const nextM = [...m, ...extraMembers];
+        const nextAdults = [...new Set([...getExpAdults(m), ...extraMembers])];
         store.set('exp_members', nextM);
+        store.set('exp_adults', nextAdults);
         cloudSync.recordKey('exp_members', nextM);
+        cloudSync.recordKey('exp_adults', nextAdults);
         expState.selectedSplit = null;
       }
       const rawExisting = EXP.rawList();
@@ -5079,13 +5125,34 @@ function renderExp(){
     if (nextMembers && nextMembers.length){
       store.set('exp_members', nextMembers);
       cloudSync.recordKey('exp_members', nextMembers);
+      cloudSync.recordKey('exp_adults', getExpAdults(nextMembers));
       expState.selectedSplit = null;
       renderExp();
       showToast('已更新成員名單');
     }
   };
   $('#expNames').onclick = openManageMembers;
-  if ($('#expNamesQuick')) $('#expNamesQuick').onclick = openManageMembers;
+  if ($('#expToolsQuick')) $('#expToolsQuick').onclick = async () => {
+    const choices = [
+      { label: '管理成員（大人／小孩）', value: 'members', primary: true, keepHistory: true },
+      { label: '匯入 CSV', value: 'import' }
+    ];
+    if (list.length) {
+      choices.push({ label: '複製結算文字', value: 'copy' });
+      choices.push({ label: '匯出 CSV', value: 'export' });
+      choices.push({ label: '清空所有記帳', value: 'clear', danger: true, keepHistory: true });
+    }
+    const picked = await openChoiceDialog({
+      title: '記帳工具',
+      message: '選擇要執行的管理或匯出入功能：',
+      choices
+    });
+    if (picked === 'members') openManageMembers();
+    else if (picked === 'import') $('#expCsvFile')?.click();
+    else if (picked === 'copy') $('#expCopy')?.click();
+    else if (picked === 'export') $('#expCsv')?.click();
+    else if (picked === 'clear') $('#expClear')?.click();
+  };
 
   // Clear all
   $('#expClear').onclick = async () => {
