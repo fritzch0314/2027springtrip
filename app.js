@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v75',
+  version: 'v76',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -102,6 +102,25 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+function bindSearchInput(el, fn, ms = 120){
+  if (!el) return;
+  let composing = false, timer = null;
+  const run = e => { clearTimeout(timer); timer = setTimeout(() => fn(e), ms); };
+  el.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer); });
+  el.addEventListener('compositionend', e => { composing = false; clearTimeout(timer); fn(e); });
+  el.addEventListener('input', e => { if (!composing && !e.isComposing) run(e); });
+}
+function flashHighlight(el, ms = 2200){
+  if (!el) return;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+  el.classList.add('is-highlighted');
+  clearTimeout(el._hlTimer);
+  el._hlTimer = setTimeout(() => el.classList.remove('is-highlighted'), ms);
+}
+function emptyStateHtml({ icon = 'search', message, actionId = '', actionLabel = '' }){
+  return `<div class="empty-state">${uiIcon(icon)}<p>${esc(message)}</p>${actionId ? `<button type="button" class="btn btn-sm" id="${esc(actionId)}">${uiIcon('refresh')}<span>${esc(actionLabel)}</span></button>` : ''}</div>`;
+}
 
 const UI_ICONS = {
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -265,6 +284,11 @@ function closeModal(modalSel, opts = {}){
   const entry = idx >= 0 ? modalStack.splice(idx, 1)[0] : null;
   const reg = modalRegistry.get(m) || {};
   m.classList.remove('open');
+  if (m.classList.contains('sheet-wrap')){
+    m.style.height = ''; m.style.top = ''; m.style.bottom = '';
+    const card = m.querySelector('.sheet-card, .exp-modal-card');
+    if (card) card.style.maxHeight = '';
+  }
   if (modalStack.length === 0) document.body.classList.remove('modal-open');
   const cb = entry?.onClose || reg.onClose;
   if (cb) cb();
@@ -376,12 +400,12 @@ function openMembersDialog(currentMembers){
     $('#dialogTitle').innerHTML = `${uiIcon('users')}<span>管理記帳成員</span>`;
     const renderBody = () => {
       $('#dialogBody').innerHTML = `
-        <p class="dialog-msg" style="margin-bottom:.55rem">新增或移除分帳成員，也可點身分切換大人／小孩（影響快速分帳「大人 N 位」）。</p>
+        <p class="dialog-msg member-dialog-msg">新增或移除分帳成員，也可點身分切換大人／小孩（影響快速分帳「大人 N 位」）。</p>
         <div class="member-tags" id="dlgMemberTags">
           ${list.map((name, idx) => {
             const isAdult = adultSet.has(name);
             return `<span class="member-tag"><span>${esc(name)}</span><button type="button" class="member-role-btn" data-role="${idx}" aria-pressed="${isAdult}" aria-label="${esc(name)}：${isAdult ? '大人' : '小孩'}，點擊切換" title="點擊切換大人／小孩">${isAdult ? '大人' : '小孩'}</button><button type="button" data-rm="${idx}" aria-label="移除 ${esc(name)}">${uiIcon('close')}</button></span>`;
-          }).join('') || '<span style="color:var(--muted);font-size:.86rem">尚未加入成員</span>'}
+          }).join('') || '<span class="member-empty-hint">尚未加入成員</span>'}
         </div>
         <div class="member-add-row">
           <label class="sr-only" for="dlgNewMemberInp">新增成員名稱</label>
@@ -390,7 +414,7 @@ function openMembersDialog(currentMembers){
         </div>
         <div class="member-foot-row">
           <button type="button" class="btn btn-sm" id="dlgResetMembersBtn">${uiIcon('undo')}<span>重設預設 6 人</span></button>
-          <div style="display:flex;gap:.4rem">
+          <div class="member-foot-acts">
             <button type="button" class="btn btn-sm" id="dlgCancelBtn">取消</button>
             <button type="button" class="btn primary btn-sm" id="dlgSaveMembersBtn">${uiIcon('check')}<span>儲存名單</span></button>
           </div>
@@ -861,7 +885,17 @@ function go(view, push=true){
   if (dirtyViews.has(view)) renderViewByName(view);
   else if (view === 'expense') autoLiveRate();
   else if (view === 'maps') refreshMapOfflineStatus();
-  if (parent === 'more') requestAnimationFrame(() => { $('#subtabsMore button[aria-selected="true"]')?.scrollIntoView({ inline:'nearest', block:'nearest' }); syncHScrollFades($('#subtabsMore')); });
+  if (parent === 'more') requestAnimationFrame(() => {
+    const box = $('#subtabsMore');
+    const act = box?.querySelector('button[aria-selected="true"]');
+    if (box && act){
+      const bRect = box.getBoundingClientRect(), aRect = act.getBoundingClientRect();
+      const target = box.scrollLeft + (aRect.left - bRect.left) - (box.clientWidth - aRect.width) / 2;
+      const maxScroll = Math.max(0, box.scrollWidth - box.clientWidth);
+      box.scrollTo({ left: Math.max(0, Math.min(maxScroll, target)), behavior: 'auto' });
+    }
+    syncHScrollFades(box);
+  });
   if (view === 'transit') requestAnimationFrame(() => { scrollActiveFilter('#transitDayFilters', false); syncHScrollFades($('#v-transit')); });
   if (view === 'food') requestAnimationFrame(() => { scrollActiveFilter('#foodDayFilters', false); syncHScrollFades($('#v-food')); });
   if (view === 'maps') requestAnimationFrame(() => { scrollActiveFilter('#mapDayFilters', false); syncHScrollFades($('#v-maps')); });
@@ -1027,48 +1061,52 @@ bindModal('#taxiModal', '#closeTaxiBtn', () => { if ('speechSynthesis' in window
 
 const GUIDE_MODALS = {
   skyliner: {
-    title: '✈️ 成田 T1 橘色月台 ＆ 京成上野分流圖',
+    icon: 'plane',
+    title: '成田 T1 橘色月台 ＆ 京成上野分流圖',
     html: () => `
-      <div style="font-size:.84rem;font-weight:800;color:var(--muted);margin-bottom:.3rem">成田機場 T1 (KS42)｜B1F 剪票大廳層</div>
+      <div class="vg-subhd first">成田機場 T1 (KS42)｜B1F 剪票大廳層</div>
       <div class="vg-grid3">
         <div class="vg-box red"><b>① 特急券賣場 / 機器</b><br>認明「特」標誌購票或持兌換券劃位</div>
         <div class="vg-box orange"><b>② 入口改札（橘色）</b><br>插入 Skyliner 特急券</div>
         <div class="vg-box blue"><b>③ 搭電梯下 B2F</b><br>推大行李直接搭電梯往橘色專區</div>
       </div>
-      <div style="font-size:.84rem;font-weight:800;color:#d97706;margin:.6rem 0 .3rem">B2F 乘車月台層（務必認明橘色指標！）</div>
+      <div class="vg-subhd accent">B2F 乘車月台層（務必認明橘色指標！）</div>
       <div class="vg-grid2">
         <div class="vg-box orange"><b>✅ 橘色區 1・4・5 號月台（Skyliner）</b><br>直達日暮里・京成上野<br><small>136 號 14:18發→15:09抵｜38 號 14:38發→15:23抵</small></div>
         <div class="vg-box blue dashed"><b>❌ 藍色區 2・3 號（勿誤入）</b><br>京成本線（普通／特急），停站多非 Skyliner</div>
       </div>
-      <div style="font-size:.84rem;font-weight:800;color:var(--muted);margin:.7rem 0 .3rem">京成上野站 (KS01)｜B2F 搭電梯上 B1F 改札後分流</div>
+      <div class="vg-subhd">京成上野站 (KS01)｜B2F 搭電梯上 B1F 改札後分流</div>
       <div class="vg-grid2">
         <div class="vg-box blue"><b>⬅️ 左轉「正面口」</b><br>輕裝步行 15 分至 MIMARU；Day 10 由 &amp;Here 步行 10 分進站</div>
         <div class="vg-box red"><b>➡️ 往「池の端口」TAXI 乘車處</b><br><b>★ Day 1 家族推大行李首選！</b>分搭 2 台計程車直達飯店（約 5 分／約 ¥800 台）</div>
       </div>`
   },
   tokyoStation: {
-    title: '🚉 東京站 1F → 八重洲南口 8 號站牌動線圖',
+    icon: 'transit',
+    title: '東京站 1F → 八重洲南口 8 號站牌動線圖',
     html: () => `
       <div class="vg-grid3">
         <div class="vg-box green"><b>① 北陸新幹線 20–23 月台</b><br>10:22 抵達下車<br>走<b>「新幹線南のりかえ口」</b>(1F)</div>
         <div class="vg-box blue"><b>② 買便當 ＆ 出站</b><br>🍱 首選出口旁<b>「駅弁屋 祭 セレクト」</b>10 分買齊再出<b>「八重洲南口」</b>。<br><small>備案：<b>大丸東京 B1</b>（10:00 開）於北口／中央口側，往南步 3–4 分至南口</small></div>
-        <div class="vg-box" style="border-color:#dc2626"><b>③ JR 高速巴士總站 (1F 屋外)</b><br><div style="background:#dc2626;color:#fff;border-radius:8px;padding:.35rem .5rem;font-weight:900;text-align:center;margin:.3rem 0">★ 8 番のりば（河口湖 119 號）</div><small>勿跑錯鐵鋼大樓！9 番旁有廁所，車程 2h07m 無停靠上車前先如廁</small></div>
+        <div class="vg-box red"><b>③ JR 高速巴士總站 (1F 屋外)</b><br><div class="vg-badge-red">★ 8 番のりば（河口湖 119 號）</div><small>勿跑錯鐵鋼大樓！9 番旁有廁所，車程 2h07m 無停靠上車前先如廁</small></div>
       </div>`
   },
   solamachi: {
-    title: '🏢 Tokyo Solamachi 晴空塔重點樓層剖面',
+    icon: 'building',
+    title: 'Tokyo Solamachi 晴空塔重點樓層剖面',
     html: () => `
-      <div style="font-size:.82rem;color:var(--muted);margin-bottom:.45rem">營業 10–21 / 餐廳 11–23｜免費 Wi-Fi：<b>TOBU_Free_WiFi</b></div>
-      <div class="vg-floor" style="border-color:#1e3a8a"><div class="fl" style="background:#1e3a8a">30F–31F</div><div><b>高空景觀餐廳（搭專用電梯）</b>｜30F #1 敘敘苑燒肉・Top of Tree</div></div>
-      <div class="vg-floor" style="border-color:#d97706"><div class="fl" style="background:#d97706">6F–7F</div><div><b>美食層</b>｜6F #14 備長鰻魚三吃・#15 利久牛舌・#9 Toriton 壽司・#18 六厘舍｜7F 鼎泰豐</div></div>
-      <div class="vg-floor" style="border-color:#2563eb"><div class="fl" style="background:#2563eb">5F</div><div><b>晴空塔出口大廳</b>｜SKYTREE SHOP 官方紀念品・兒童樂園 Solafuru Park</div></div>
-      <div class="vg-floor" style="border-color:#dc2626"><div class="fl" style="background:#dc2626">4F</div><div><b>晴空塔入口大廳</b>｜#48 寶可夢中心・JUMP SHOP・卡比咖啡・扭蛋・DAISO</div></div>
-      <div class="vg-floor" style="border-color:#15803d"><div class="fl" style="background:#15803d">3F</div><div><b>#65 吉伊卡哇 Chiikawa Land</b>・迪士尼・LOFT・美食街（一風堂／宮武讚岐）</div></div>
-      <div class="vg-floor" style="border-color:#475569"><div class="fl" style="background:#475569">1–2F / B3F</div><div>2F 伴手禮｜1F 松本清・佐川行李｜<b>B3F 直通押上站都營淺草線（20:34 回程）</b></div></div>
+      <div class="vg-meta-sub">營業 10–21 / 餐廳 11–23｜免費 Wi-Fi：<b>TOBU_Free_WiFi</b></div>
+      <div class="vg-floor fl-navy"><div class="fl">30F–31F</div><div><b>高空景觀餐廳（搭專用電梯）</b>｜30F #1 敘敘苑燒肉・Top of Tree</div></div>
+      <div class="vg-floor fl-orange"><div class="fl">6F–7F</div><div><b>美食層</b>｜6F #14 備長鰻魚三吃・#15 利久牛舌・#9 Toriton 壽司・#18 六厘舍｜7F 鼎泰豐</div></div>
+      <div class="vg-floor fl-blue"><div class="fl">5F</div><div><b>晴空塔出口大廳</b>｜SKYTREE SHOP 官方紀念品・兒童樂園 Solafuru Park</div></div>
+      <div class="vg-floor fl-red"><div class="fl">4F</div><div><b>晴空塔入口大廳</b>｜#48 寶可夢中心・JUMP SHOP・卡比咖啡・扭蛋・DAISO</div></div>
+      <div class="vg-floor fl-green"><div class="fl">3F</div><div><b>#65 吉伊卡哇 Chiikawa Land</b>・迪士尼・LOFT・美食街（一風堂／宮武讚岐）</div></div>
+      <div class="vg-floor fl-slate"><div class="fl">1–2F / B3F</div><div>2F 伴手禮｜1F 松本清・佐川行李｜<b>B3F 直通押上站都營淺草線（20:34 回程）</b></div></div>
       <div class="vg-note">🎟️ <b>晴空塔門票折扣提醒：</b>須在「點餐或購買前」先出示門票，結帳時才拿出恕不適用！</div>`
   },
   kawagoeLoop: {
-    title: '🗺️ 川越一日無回頭路動線圖（主力分搭 2 台計程車）',
+    icon: 'mapFold',
+    title: '川越一日無回頭路動線圖（主力分搭 2 台計程車）',
     html: () => `
       <svg class="vg-svg" viewBox="0 0 600 205" role="img" aria-label="川越一日無回頭路動線圖">
         <rect x="0" y="0" width="600" height="205" fill="var(--surface)"/>
@@ -1101,7 +1139,8 @@ const GUIDE_MODALS = {
       </div>`
   },
   carNavi: {
-    title: '🚗 河口湖自駕車機導航速查（電話／MapCode）',
+    icon: 'car',
+    title: '河口湖自駕車機導航速查（電話／MapCode）',
     html: () => {
       const spots = [
         ['Day 5・8', 'Toyota 富士河口湖店（取／還車）', '0555-72-1100', '船津4657｜#99955308100｜W3 八人座含雪胎｜營業 08:00–19:00', 'トヨタレンタカー 富士河口湖店'],
@@ -1117,7 +1156,7 @@ const GUIDE_MODALS = {
         ['Day 8', 'ENEOS セルフ富士河口湖SS（加油）', '0555-72-2071', '06:00–24:00（備用：セルフRESO 0555-72-0084）', 'ENEOS セルフ富士河口湖SS']
       ];
       return `
-        <div class="vg-note" style="margin-top:0;margin-bottom:.6rem">💡 車機選「<b>電話番号検索</b>」輸入電話最準；已訂 W3 雪胎（#99955308100），清晨過橋與山區仍留意黑冰。</div>
+        <div class="vg-note top">💡 車機選「<b>電話番号検索</b>」輸入電話最準；已訂 W3 雪胎（#99955308100），清晨過橋與山區仍留意黑冰。</div>
         <div class="navi-grid">
           ${spots.map(([dy, name, tel, note, q]) => `<div class="navi-card">
             <div class="navi-card-top">
@@ -1139,7 +1178,7 @@ function openGuideModal(key){
   const linkedMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => m.guideKey === key);
   const mapsStrip = linkedMaps.length ? `
     <div class="vg-maps-strip">
-      <div class="vg-maps-hd">🗺️ 對應官方高解析原圖（點擊可雙指縮放）</div>
+      <div class="vg-maps-hd">${uiIcon('mapFold')}<span>對應官方高解析原圖（點擊可雙指縮放）</span></div>
       <div class="vg-maps-row">
         ${linkedMaps.map(m => `<button type="button" class="vg-map-btn" onclick="openMapViewer('${esc(m.id)}')">
           <img src="${esc(m.thumb)}" alt="" loading="lazy">
@@ -1147,7 +1186,7 @@ function openGuideModal(key){
         </button>`).join('')}
       </div>
     </div>` : '';
-  $('#guideTitle').textContent = g.title;
+  $('#guideTitle').innerHTML = `${uiIcon(g.icon || 'mapFold')}<span>${esc(g.title)}</span>`;
   $('#guideBody').innerHTML = g.html() + mapsStrip;
   openModal('#guideModal');
 }
@@ -1283,7 +1322,9 @@ function openMapViewer(mapId, pageIdx = 0){
   if (sumWrap && sumBody && sumToggle) {
     sumWrap.hidden = !hasSummary;
     if (hasSummary) {
-      $('#mvSummaryLabel').textContent = guide ? '📌 本團重點提示與動線圖解（點擊展開）' : `📌 本團重點提示（${m.tips.length} 則）`;
+      $('#mvSummaryLabel').innerHTML = guide
+        ? `${uiIcon('pin')}<span>本團重點提示與動線圖解（點擊展開）</span>`
+        : `${uiIcon('pin')}<span>本團重點提示（${m.tips.length} 則）</span>`;
       sumBody.innerHTML = tipsHtmlStr + (guide ? `<div class="mv-guide-embed">${guide.html()}</div>` : '');
       sumBody.hidden = true;
       sumToggle.setAttribute('aria-expanded', 'false');
@@ -1638,7 +1679,12 @@ function renderMaps(){
         </div>
       </div>
     </article>`;
-  }).join('') || '<div class="box">沒有符合篩選條件的地圖或圖表，請切換天數、分類或清除搜尋關鍵字。</div>';
+  }).join('') || emptyStateHtml({ icon: 'mapFold', message: '沒有符合篩選條件的地圖或圖表，請切換天數、分類或清除搜尋關鍵字。', actionId: 'resetMapsFilterBtn', actionLabel: '重設篩選條件' });
+  $('#resetMapsFilterBtn')?.addEventListener('click', () => {
+    state.mapDay = 'all'; state.mapCat = 'all';
+    if ($('#mq')) $('#mq').value = '';
+    renderMaps();
+  });
 
   $('#mapsGrid').querySelectorAll('.map-thumb-wrap').forEach(wrap => {
     const img = wrap.querySelector('.map-thumb-btn img');
@@ -1710,7 +1756,7 @@ $('#toggleMqBtn')?.addEventListener('click', () => {
     if (hadVal) renderMaps();
   }
 });
-$('#mq')?.addEventListener('input', debounce(renderMaps, 120));
+bindSearchInput($('#mq'), renderMaps, 120);
 $('#mapCarNaviBtn')?.addEventListener('click', () => openGuideModal('carNavi'));
 $('#pwaGoMapsBtn')?.addEventListener('click', () => {
   closeModal('#pwaModal', { keepHistory: true });
@@ -1771,7 +1817,12 @@ function renderPhraseHub(){
   } else {
     wrapHtml = list.map(renderCard).join('');
   }
-  $('#hubWrap').innerHTML = wrapHtml || '<div class="exp-empty">找不到符合關鍵字的日語會話，請清除搜尋或切換其他情境。</div>';
+  $('#hubWrap').innerHTML = wrapHtml || emptyStateHtml({ icon: 'search', message: '找不到符合關鍵字的日語會話，請清除搜尋或切換其他情境。', actionId: 'resetHubFilterBtn', actionLabel: '顯示全部會話' });
+  $('#resetHubFilterBtn')?.addEventListener('click', () => {
+    hubState.scene = 'all'; hubState.q = '';
+    if ($('#hubSearch')) $('#hubSearch').value = '';
+    renderPhraseHub();
+  });
   $('#hubWrap').querySelectorAll('[data-speak-hi]').forEach(btn => {
     btn.onclick = () => speakJapanese(getDynamicPhrase(ALL_PHRASES[+btn.dataset.speakHi]).ja);
   });
@@ -1796,7 +1847,7 @@ function openPhraseHub(scene = 'all'){
 }
 $('#phraseHubBtn').addEventListener('click', () => openPhraseHub('all'));
 bindModal('#phraseHubModal', '#closeHubBtn');
-$('#hubSearch').addEventListener('input', e => { hubState.q = e.target.value; renderPhraseHub(); });
+bindSearchInput($('#hubSearch'), e => { hubState.q = e.target.value; renderPhraseHub(); }, 80);
 
 function openSearchModal(){
   openModal('#searchModal', { autoFocusSel: '#q', desktopOnlyFocus: true, selectText: true });
@@ -1863,7 +1914,7 @@ function jumpToBooking(id){
   go('booking');
   setTimeout(() => {
     const el = document.getElementById('bk-card-'+id);
-    if (el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.style.outline='3px solid var(--accent)'; setTimeout(()=>el.style.outline='', 2200); }
+    if (el) flashHighlight(el);
   }, 80);
 }
 
@@ -1892,7 +1943,7 @@ function jumpToTimetableId(ttId){
   go('transit');
   setTimeout(() => {
     const el = document.getElementById('tt-card-'+ttId);
-    if (el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.style.outline='3px solid var(--accent)'; setTimeout(()=>el.style.outline='', 2200); }
+    if (el) flashHighlight(el);
   }, 80);
 }
 
@@ -2176,7 +2227,7 @@ function renderDay(){
         ${tipsHtml(p)}
         ${pillsHtml}
         ${matchedMeal ? `<details class="meal-drawer">
-          <summary><span style="display:inline-flex;align-items:center;gap:.35rem"><span class="u-ic" aria-hidden="true">${NAV_ICONS.food}</span><span>查看 ${esc(matchedMeal.slot)} 推薦清單</span></span></summary>
+          <summary><span class="inline-ic"><span class="u-ic" aria-hidden="true">${NAV_ICONS.food}</span><span>查看 ${esc(matchedMeal.slot)} 推薦清單</span></span></summary>
           <div class="meal-drawer-body">${renderMealTiersHTML(matchedMeal, d.map)}</div>
         </details>` : ''}
       </div></li>`;
@@ -2489,11 +2540,7 @@ function handleSyncPillClick(el){
     go('info');
     setTimeout(() => {
       const card = $('#cloudSyncCard');
-      if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.style.outline = '3px solid var(--primary)';
-        setTimeout(() => { card.style.outline = ''; }, 2000);
-      }
+      if (card) flashHighlight(card);
     }, 80);
     return;
   }
@@ -2706,7 +2753,13 @@ function renderBookings(){
         </div>
       </details>
     </div>`;
-  }).join('') || '<div class="box">沒有符合篩選條件的預訂項目。</div>';
+  }).join('') || emptyStateHtml({ icon: 'ticket', message: '沒有符合篩選條件的預訂項目。', actionId: 'resetBookingFilterBtn', actionLabel: '顯示全部預訂' });
+  $('#resetBookingFilterBtn')?.addEventListener('click', () => {
+    state.bookingStatus = 'all'; state.bookingCat = 'all'; state.bookingDay = 'all';
+    if ($('#bq')) $('#bq').value = '';
+    $('#toggleBqBtn')?.classList.toggle('active', !$('#bqWrap')?.hidden);
+    renderBookings();
+  });
 
   $('#bookingGrid').querySelectorAll('[data-toggle-bk]').forEach(btn => {
     btn.onclick = () => toggleBookingDone(btn.dataset.toggleBk);
@@ -2746,11 +2799,11 @@ function renderBookings(){
   });
   requestAnimationFrame(() => syncHScrollFades($('#v-booking')));
 }
-$('#bq').addEventListener('input', () => {
+bindSearchInput($('#bq'), () => {
   const btn = $('#toggleBqBtn');
   if (btn) btn.classList.toggle('active', !$('#bqWrap')?.hidden || !!$('#bq').value.trim());
   renderBookings();
-});
+}, 100);
 
 /* =========================================================
    交通時刻表與常用連結查詢功能 (v-transit)
@@ -2773,7 +2826,7 @@ function buildQuickScheduleTable(dayFilter = state.transitDay){
   if (subEl) subEl.textContent = targetDay ? '主班次・備案・月台（無網路可查）' : '主班次・備案・月台（無網路可查）';
 
   if (!rows.length) {
-    wrap.innerHTML = `<div class="quick-tt-empty">Day ${targetDay} 為河口湖自駕日（無固定鐵道／巴士班次）。<button type="button" class="chip-btn" style="margin-left:.35rem" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button></div>`;
+    wrap.innerHTML = `<div class="quick-tt-empty">Day ${targetDay} 為河口湖自駕日（無固定鐵道／巴士班次）。<button type="button" class="chip-btn" onclick="openGuideModal('carNavi')">${uiIcon('route')}<span>河口湖車機導航速查</span></button></div>`;
     return;
   }
 
@@ -2784,10 +2837,10 @@ function buildQuickScheduleTable(dayFilter = state.transitDay){
       </thead>
       <tbody>
         ${rows.map(s => `<tr>
-          <td style="font-weight:800;white-space:nowrap">${esc(s.day)}</td>
-          <td style="font-weight:700">${esc(s.route)}</td>
-          <td style="white-space:pre-line">${esc(s.main)}</td>
-          <td style="white-space:pre-line;color:var(--muted)">${esc(s.backup)}</td>
+          <td class="quick-tt-day">${esc(s.day)}</td>
+          <td class="quick-tt-route">${esc(s.route)}</td>
+          <td class="quick-tt-pre">${esc(s.main)}</td>
+          <td class="quick-tt-backup">${esc(s.backup)}</td>
           <td>${esc(s.note)}</td>
         </tr>`).join('')}
       </tbody>
@@ -2892,10 +2945,15 @@ function renderTimetables(){
         </div>
       </div>
     </div>`;
-  }).join('') || '<div class="box">沒有符合篩選條件的交通時刻表，請嘗試切換天數、分類或清除搜尋關鍵字。</div>';
+  }).join('') || emptyStateHtml({ icon: 'transit', message: '沒有符合篩選條件的交通時刻表，請嘗試切換天數、分類或清除搜尋關鍵字。', actionId: 'resetTransitFilterBtn', actionLabel: '重設篩選條件' });
+  $('#resetTransitFilterBtn')?.addEventListener('click', () => {
+    state.transitDay = 'all'; state.transitCat = 'all';
+    if ($('#tq')) $('#tq').value = '';
+    renderTimetables();
+  });
   requestAnimationFrame(() => syncHScrollFades($('#v-transit')));
 }
-$('#tq').addEventListener('input', renderTimetables);
+bindSearchInput($('#tq'), renderTimetables, 100);
 
 /* =========================================================
    推薦餐廳指南 (v-food) & 點餐溝通卡
@@ -3036,44 +3094,50 @@ function renderFood(){
 
   if ($('#foodCount')) $('#foodCount').textContent = `顯示 ${cards.length} / ${totalMealsAll} 餐推薦`;
   $('#foodGrid').classList.toggle('food-single', cards.length === 1);
-  $('#foodGrid').innerHTML = cards.join('') || '<div class="box">沒有符合篩選條件的推薦餐廳，請嘗試切換篩選或清除關鍵字。</div>';
+  $('#foodGrid').innerHTML = cards.join('') || emptyStateHtml({ icon: 'food', message: '沒有符合篩選條件的推薦餐廳，請嘗試切換篩選或清除關鍵字。', actionId: 'resetFoodFilterBtn', actionLabel: '顯示全部餐廳' });
+  $('#resetFoodFilterBtn')?.addEventListener('click', () => {
+    state.foodDay = 'all'; state.foodTier = 'all';
+    if ($('#fq')) $('#fq').value = '';
+    renderFood();
+  });
   requestAnimationFrame(() => syncHScrollFades($('#v-food')));
 }
-$('#fq').addEventListener('input', renderFood);
+bindSearchInput($('#fq'), renderFood, 100);
 
 /* =========================================================
    全站搜尋彈窗（涵蓋行程、訂票提醒、時刻表與推薦餐廳）
    ========================================================= */
-$('#q').addEventListener('input', debounce(e => {
+bindSearchInput($('#q'), e => {
   const q = e.target.value.trim();
   if (!q){ $('#results').innerHTML=''; $('#searchHint').style.display=''; return; }
   const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'gi');
+  const dayTypeIcon = { flight:'plane', transit:'transit', sight:'map', food:'food', hotel:'hotel', event:'pin' };
   const hits = [];
   DAYS.forEach((d,i) => {
     d.parsed.forEach((p, itemIdx) => {
       const fullTxt = p.text + ' ' + p.tips.map(t=>t.text).join(' ');
-      if (re.test(fullTxt)) hits.push({kind:'day', i, itemIdx, label:`Day ${i+1}・${fmtDate(d)}・${p.time}`, icon:p.icon, txt:p.text.replace(/[【】]/g,'') + (p.tips.length ? '（' + p.tips.map(t=>t.text).join('；') + '）' : '')});
+      if (re.test(fullTxt)) hits.push({kind:'day', i, itemIdx, label:`Day ${i+1}・${fmtDate(d)}・${p.time}`, iconKey: dayTypeIcon[p.type] || 'pin', txt:p.text.replace(/[【】]/g,'') + (p.tips.length ? '（' + p.tips.map(t=>t.text).join('；') + '）' : '')});
       re.lastIndex=0;
     });
     (d.meals || []).forEach(m => m.tiers.forEach(tb => tb.list.forEach(r => {
-      const rTxt = `${m.slot}｜${r.name}（${r.note}）`;
-      if (re.test(rTxt)) hits.push({kind:'food', i, name:r.name, label:`Day ${i+1}・${fmtDate(d)}・推薦餐廳`, icon:'🍽️', txt:rTxt});
+      const rTxt = `${m.slot.replace(/^(?:☀️|🌙)\s*/, '')}｜${r.name}（${r.note}）`;
+      if (re.test(rTxt)) hits.push({kind:'food', i, name:r.name, label:`Day ${i+1}・${fmtDate(d)}・推薦餐廳`, iconKey:'food', txt:rTxt});
       re.lastIndex=0;
     })));
   });
   BOOKINGS.forEach(b => {
     const bTxt = `訂票提醒 #${b.id}｜${b.title}（最早可訂：${b.openTwt}｜${b.note}）`;
-    if (re.test(bTxt)) hits.push({kind:'booking', id:b.id, label:`訂票與預訂清單 #${b.id}・${b.dayLabel}`, icon:'🎟️', txt:bTxt});
+    if (re.test(bTxt)) hits.push({kind:'booking', id:b.id, label:`訂票與預訂清單 #${b.id}・${b.dayLabel}`, iconKey:'ticket', txt:bTxt});
     re.lastIndex=0;
   });
   TIMETABLES.forEach(t => {
     const tTxt = `時刻表 #${t.id} [${t.cat}]｜${t.title}（${t.note}）`;
-    if (re.test(tTxt)) hits.push({kind:'transit', id:t.id, label:`交通時刻表 #${t.id}・${t.dayLabel}`, icon:'🚆', txt:tTxt});
+    if (re.test(tTxt)) hits.push({kind:'transit', id:t.id, label:`交通時刻表 #${t.id}・${t.dayLabel}`, iconKey:'transit', txt:tTxt});
     re.lastIndex=0;
   });
   (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).forEach(m => {
     const mTxt = `${m.title}｜${m.subtitle}（${m.keywords}）`;
-    if (re.test(mTxt)) hits.push({kind:'map', id:m.id, label:`地圖與圖表・${m.dayLabel}・${m.cat}`, icon:'🗺️', txt:`${m.title} — ${m.subtitle}`});
+    if (re.test(mTxt)) hits.push({kind:'map', id:m.id, label:`地圖與圖表・${m.dayLabel}・${m.cat}`, iconKey:'mapFold', txt:`${m.title} — ${m.subtitle}`});
     re.lastIndex=0;
   });
   const highlight = txt => {
@@ -3087,8 +3151,18 @@ $('#q').addEventListener('input', debounce(e => {
     return out + esc(txt.slice(last));
   };
   $('#searchHint').style.display = 'none';
-  $('#results').innerHTML = `<p style="margin:.2rem 0 .5rem"><b>找到 ${hits.length} 筆結果</b></p>` + hits.map((h, idx) =>
-    `<button type="button" class="r" data-hit="${idx}"><small>${esc(h.label)}</small><br>${h.icon} ${highlight(h.txt)}</button>`).join('');
+  if (!hits.length) {
+    $('#results').innerHTML = emptyStateHtml({ icon: 'search', message: `找不到包含「${q}」的行程、餐廳、訂票、時刻表或地圖。`, actionId: 'clearGlobalSearchBtn', actionLabel: '清除關鍵字' });
+    $('#clearGlobalSearchBtn')?.addEventListener('click', () => {
+      if ($('#q')) $('#q').value = '';
+      $('#results').innerHTML = '';
+      $('#searchHint').style.display = '';
+      $('#q')?.focus();
+    });
+    return;
+  }
+  $('#results').innerHTML = `<p class="search-count">找到 ${hits.length} 筆結果</p>` + hits.map((h, idx) =>
+    `<button type="button" class="r" data-hit="${idx}"><small>${esc(h.label)}</small><div class="search-r-row">${uiIcon(h.iconKey)}<span>${highlight(h.txt)}</span></div></button>`).join('');
   $('#results').querySelectorAll('.r').forEach(b => b.onclick = () => {
     const h = hits[+b.dataset.hit];
     closeModal('#searchModal', { keepHistory: true });
@@ -3112,12 +3186,7 @@ $('#q').addEventListener('input', debounce(e => {
             return pn === targetName || pn === firstSeg || (pn && targetName.includes(pn));
           }) || li.textContent.includes(targetName);
         });
-        if (matchItem) {
-          matchItem.scrollIntoView({ behavior:'smooth', block:'center' });
-          matchItem.style.outline = '3px solid var(--accent)';
-          matchItem.style.borderRadius = '8px';
-          setTimeout(() => { matchItem.style.outline = ''; }, 2200);
-        }
+        if (matchItem) flashHighlight(matchItem);
       }, 90);
     } else {
       state.filter = 'all';
@@ -3127,16 +3196,12 @@ $('#q').addEventListener('input', debounce(e => {
         setTimeout(() => {
           const el = document.getElementById(`ev-d${h.i}-i${h.itemIdx}`);
           const card = el?.querySelector('.card') || el;
-          if (card) {
-            el.scrollIntoView({ behavior:'smooth', block:'center' });
-            card.style.outline = '3px solid var(--accent)';
-            setTimeout(() => { card.style.outline = ''; }, 2200);
-          }
+          if (card) flashHighlight(card);
         }, 90);
       }
     }
   });
-}, 100));
+}, 100);
 
 /* =========================================================
    住宿 ＆ 大行李動線
@@ -3148,7 +3213,7 @@ function renderHotels(){
         <span class="pill area">${uiIcon('hotel')}<span>${esc(h.nights)}</span></span>
         <span class="hotel-dates">${esc(h.dates)} · ${esc(h.area)}</span>
       </div>
-      <div class="hotelname" style="margin:.35rem 0 .45rem">${esc(h.name)}</div>
+      <div class="hotelname">${esc(h.name)}</div>
       <div class="hotel-meta">
         ${h.address ? `<div class="hotel-meta-row"><span class="card-hd-ic">${uiIcon('map')}<span>${esc(h.address)}</span></span><button type="button" class="hotel-copy" data-copy="${esc(h.address)}" title="複製地址">${uiIcon('copy')}<span>複製</span></button></div>` : ''}
         ${h.tel ? `<div class="hotel-meta-row"><a class="card-hd-ic" href="tel:${esc(h.tel.replace(/[^+\d]/g,''))}">${uiIcon('phone')}<span>${esc(h.tel)}</span></a></div>` : ''}
@@ -3245,7 +3310,7 @@ function renderChecks(){
     const isOpen = g.open || state.onlyUnchecked;
     return `<div class="box"><details class="pack-details" ${isOpen ? 'open' : ''}>
       <summary>
-        <span style="display:inline-flex;align-items:center;gap:.35rem">${g.icon || ''}<span>${esc(g.title)}</span></span>
+        <span class="inline-ic">${g.icon || ''}<span>${esc(g.title)}</span></span>
         <span class="pill ${doneCnt===g.items.length?'done':''}">${doneCnt} / ${g.items.length}</span>
       </summary>
       <div class="pack-list">${visibleItems.map(it =>
@@ -3255,7 +3320,8 @@ function renderChecks(){
           ${it.customId ? `<button type="button" class="del-btn" data-del-id="${esc(it.customId)}" aria-label="刪除此自訂項目" title="刪除此自訂項目">${uiIcon('trash')}</button>` : ''}
         </label>`).join('')}</div>
     </details></div>`;
-  }).join('') || '<div class="box">🎉 太棒了！所有攜帶物品皆已打包完成！</div>';
+  }).join('') || emptyStateHtml({ icon: 'check', message: '太棒了！所有攜帶物品皆已打包完成！', actionId: 'showAllPackBtn', actionLabel: '顯示全部清單' });
+  $('#showAllPackBtn')?.addEventListener('click', () => { state.onlyUnchecked = false; renderChecks(); });
 
   const allIds = groups.flatMap(g => g.items.map(it => it.id));
   const total = allIds.length;
@@ -3870,9 +3936,9 @@ function renderInfo(){
 
   <div class="box" id="cloudSyncCard"><h3><span class="card-hd-ic">${uiIcon('cloud')}</span><span>家族雲端同步（訂票與記帳）</span></h3>
     <div class="cloud-box">
-      <div id="cloudStatusText" style="font-weight:700">${esc(cloudSync.statusSummary())}</div>
+      <div id="cloudStatusText" class="cloud-status-txt">${esc(cloudSync.statusSummary())}</div>
       <div class="cloud-scope-note">同步範圍：<b>訂票進度・備忘錄・記帳與分帳</b>；個人「攜帶物品」與「每日準備提醒」僅留在本機裝置。</div>
-      ${fb.projectId ? '' : '<div style="font-size:.8rem;color:var(--muted)">需先於下方「顯示設定 ＆ 離線狀態」底部開啟開發者設定填入 Firebase Project ID，即可啟用多人即時雲端同步；無網路時可用下方離線代碼與家人手動傳送。</div>'}
+      ${fb.projectId ? '' : '<div class="cloud-dev-hint">需先於下方「顯示設定 ＆ 離線狀態」底部開啟開發者設定填入 Firebase Project ID，即可啟用多人即時雲端同步；無網路時可用下方離線代碼與家人手動傳送。</div>'}
     </div>
     ${fb.room ? `
       <div class="info-btn-row">
@@ -3886,16 +3952,16 @@ function renderInfo(){
         <button type="button" class="btn primary btn-sm" id="joinRoomBtn">${uiIcon('cloud')}<span>加入／建立</span></button>
       </div>
     `}
-    <details class="collapsible" style="margin-top:.55rem">
-      <summary style="font-size:.84rem;font-weight:700;color:var(--primary)"><span style="display:inline-flex;align-items:center;gap:.35rem">${uiIcon('copy')}<span>無網路離線代碼備援（LINE 貼上同步）</span></span></summary>
-      <div style="margin-top:.5rem;display:grid;gap:.45rem">
+    <details class="collapsible info-collapse">
+      <summary><span class="inline-ic">${uiIcon('copy')}<span>無網路離線代碼備援（LINE 貼上同步）</span></span></summary>
+      <div class="info-collapse-body">
         <div class="info-btn-row">
           <button type="button" class="btn btn-sm" id="exportSyncBtn">${uiIcon('copy')}<span>複製離線代碼</span></button>
           <button type="button" class="btn btn-sm" id="toggleImportSyncBtn">${uiIcon('upload')}<span>匯入離線代碼</span></button>
         </div>
         <div id="syncImportWrap" class="sync-wrap" hidden>
           <textarea id="syncCodeInp" rows="3" placeholder="貼上家人分享的 KANTO2027:… 代碼" aria-label="離線同步代碼" autocomplete="off"></textarea>
-          <div class="info-btn-row" style="margin-top:.45rem">
+          <div class="info-btn-row">
             <button type="button" class="btn primary btn-sm" id="applySyncBtn">${uiIcon('check')}<span>確認套用</span></button>
             <button type="button" class="btn btn-sm" id="cancelSyncBtn">取消</button>
           </div>
@@ -3904,7 +3970,7 @@ function renderInfo(){
     </details></div>
 
   <div class="box"><h3><span class="card-hd-ic">${uiIcon('settings')}</span><span>顯示設定 ＆ 離線狀態</span></h3>
-    <div class="seg-ctrl" id="themeSeg" role="group" aria-label="色彩主題" style="margin-bottom:.55rem">
+    <div class="seg-ctrl" id="themeSeg" role="group" aria-label="色彩主題">
       <button type="button" data-theme="light" aria-pressed="${!isDark}">${uiIcon('sun')}<span>淺色模式</span></button>
       <button type="button" data-theme="dark" aria-pressed="${isDark}">${uiIcon('moon')}<span>深色模式</span></button>
     </div>
@@ -4132,7 +4198,7 @@ function updateNetUI(){
   const online = navigator.onLine;
   $('#netPill').classList.toggle('offline', !online);
   if ($('#infoNetStatus')) {
-    $('#infoNetStatus').textContent = online ? '✅ 目前在線（自動同步最新快取）' : '📴 目前為離線模式（使用本機快取）';
+    $('#infoNetStatus').textContent = online ? '已連線（自動同步最新快取）' : '離線模式（使用本機快取）';
   }
 }
 window.addEventListener('online', updateNetUI);
@@ -4538,12 +4604,6 @@ if (window.visualViewport){
   window.visualViewport.addEventListener('scroll', syncSheetViewport);
 }
 function resetExpModalState(){
-  const m = $('#expFormModal');
-  if (m){
-    m.style.height = ''; m.style.top = ''; m.style.bottom = '';
-    const card = m.querySelector('.exp-modal-card');
-    if (card) card.style.maxHeight = '';
-  }
   expState.editId = null;
 }
 function closeExpModal(){
@@ -4892,9 +4952,9 @@ function renderExp(){
       <div class="exp-main" id="expMainPane">
         <!-- 純粹好讀的花費明細卡片 -->
         <div class="box exp-card">
-          <div class="exp-card-hd" style="margin-bottom:.4rem">
-            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('list')}<span>花費明細</span></h3>
-            <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.3rem;align-items:center">
+          <div class="exp-card-hd">
+            <h3 class="card-hd-ic">${uiIcon('list')}<span>花費明細</span></h3>
+            <div class="exp-hd-acts">
               <button type="button" class="exp-ghost-btn exp-mob-tools-btn" id="expToolsQuick">${uiIcon('settings')}<span>管理</span></button>
               <button type="button" class="exp-ghost-btn" id="expResetFilter" hidden>${uiIcon('close')}<span>清除</span></button>
               <button type="button" class="exp-ghost-btn" id="expToggleFilter"${!list.length ? ' hidden' : ''}>${uiIcon('filter')}<span>篩選</span></button>
@@ -4933,9 +4993,9 @@ function renderExp(){
       <!-- 結算、收支表、實付幣別與方式、類別佔比（支援點擊鑽取明細） -->
       <aside class="exp-side" id="expSidePane">
         <div class="box exp-card">
-          <div class="exp-card-hd" style="margin-bottom:.4rem">
-            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('check')}<span>智慧結算（最少轉帳）</span></h3>
-            <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap">
+          <div class="exp-card-hd">
+            <h3 class="card-hd-ic">${uiIcon('check')}<span>智慧結算（最少轉帳）</span></h3>
+            <div class="exp-hd-acts">
               ${allSettled ? '<span class="pill done">🎉 全員已結清</span>' : ''}
               <button type="button" class="exp-ghost-btn" id="expCopy"${!list.length ? ' hidden' : ''}>${uiIcon('copy')}<span>複製結算</span></button>
             </div>
@@ -4951,9 +5011,9 @@ function renderExp(){
         </div>
 
         <div class="box exp-card">
-          <div class="exp-card-hd" style="margin-bottom:.35rem">
-            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('users')}<span>每人收支明細</span></h3>
-            ${list.length ? '<small style="color:var(--muted);font-size:.74rem">點成員核帳 →</small>' : ''}
+          <div class="exp-card-hd">
+            <h3 class="card-hd-ic">${uiIcon('users')}<span>每人收支明細</span></h3>
+            ${list.length ? '<small class="exp-hd-hint">點成員核帳 →</small>' : ''}
           </div>
           <div class="exp-bal-wrap">
             <table class="exp-bal-tbl">
@@ -4984,9 +5044,9 @@ function renderExp(){
         </div>
 
         ${list.length ? `<div class="box exp-card">
-          <div class="exp-card-hd" style="margin-bottom:.45rem">
-            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('card')}<span>實付幣別與方式</span></h3>
-            <small style="color:var(--muted);font-size:.74rem">點區塊查明細 →</small>
+          <div class="exp-card-hd">
+            <h3 class="card-hd-ic">${uiIcon('card')}<span>實付幣別與方式</span></h3>
+            <small class="exp-hd-hint">點區塊查明細 →</small>
           </div>
           <div class="exp-cur-grid">
             <button type="button" class="exp-pm-box is-clickable" data-drill-cur="TWD" aria-pressed="${expState.filterCur === 'TWD'}">
@@ -5015,9 +5075,9 @@ function renderExp(){
         </div>` : ''}
 
         ${catRows.length ? `<div class="box exp-card">
-          <div class="exp-card-hd" style="margin-bottom:.5rem">
-            <h3 class="card-hd-ic" style="margin:0;font-size:.98rem">${uiIcon('chart')}<span>類別花費佔比</span></h3>
-            <small style="color:var(--muted);font-size:.74rem">點類別查明細 →</small>
+          <div class="exp-card-hd">
+            <h3 class="card-hd-ic">${uiIcon('chart')}<span>類別花費佔比</span></h3>
+            <small class="exp-hd-hint">點類別查明細 →</small>
           </div>
           <div class="exp-chart-wrap">
             <svg class="exp-donut" viewBox="0 0 88 88" aria-hidden="true">
@@ -5144,7 +5204,7 @@ function renderExp(){
     const sortedGroupKeys = [...groups.keys()].sort((a, b) => a - b);
 
     dyn.innerHTML = `
-      ${expState.member !== 'all' ? `<div class="exp-member-banner"><span>👤 僅看「<b>${esc(expState.member)}</b>」相關明細（付或攤）</span><button type="button" id="expClearMember">${uiIcon('close')}<span>顯示全部</span></button></div>` : ''}
+      ${expState.member !== 'all' ? `<div class="exp-member-banner"><span class="inline-ic">${uiIcon('users')}<span>僅看「<b>${esc(expState.member)}</b>」相關明細（付或攤）</span></span><button type="button" id="expClearMember">${uiIcon('close')}<span>顯示全部</span></button></div>` : ''}
       ${isFiltered ? `<div class="exp-filter-sum">篩選：<b>${filtered.length} 筆</b>｜<b>${fTwdVal(fTwdSum)}</b>${filterOrigTxt}</div>` : ''}
       ${sortedGroupKeys.length ? sortedGroupKeys.map(dk => {
         const items = groups.get(dk);
