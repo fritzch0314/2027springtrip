@@ -426,7 +426,7 @@ const BOOKINGS = [
    ttIds:[33],
    cal:[]},
 
-  {id:2, chkKey:'b1', openDate:'2026-08-05', bookBy:'2027-02-02',
+  {id:2, chkKey:'b1', openDate:'2026-08-05',
    openJst:'訂房後即可預約', openTwt:'現在即可訂',
    dayLabel:'Day 5 (2/5 晚) ※ 含 2/6–2/7', days:[5,6,7],
    cat:'餐飲預約',
