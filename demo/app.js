@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v77-demo',
+  version: 'v78-demo',
   storagePrefix: 'kanto27_demo_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -655,6 +655,13 @@ function isBookingDefaultDone(bk){
   return !!(bk && (bk.defaultDone || /已預訂|已訂妥/.test(bk.openTwt || '')));
 }
 
+/* 預訂期限：有 bookBy（如「最晚 3 天前預約」）用 bookBy，否則以最後一個使用日為準 */
+function getBookingDeadline(bk){
+  if (bk.bookBy) return bk.bookBy;
+  const lastDay = Math.max(...(bk.days || []));
+  return (DAYS[lastDay - 1] && DAYS[lastDay - 1].date) || null;
+}
+
 function getBookingStatus(bk){
   const doneMap = store.get('chk', {});
   const skipMap = store.get('bk_skip', {});
@@ -663,8 +670,11 @@ function getBookingStatus(bk){
   const isSkipped = !!skipMap[bk.id];
   const today = jstNow().date;
   const daysUntilOpen = diffDays(today, bk.openDate);
-  const isOpen = daysUntilOpen <= 0;
-  return {isDone, isSkipped, isOpen, daysUntilOpen};
+  const deadline = getBookingDeadline(bk);
+  // 已過期：未訂、未略過，且今天已超過預訂期限（不再列入待訂與徽章）
+  const isExpired = !isDone && !isSkipped && !!deadline && diffDays(today, deadline) < 0;
+  const isOpen = daysUntilOpen <= 0 && !isExpired;
+  return {isDone, isSkipped, isOpen, isExpired, daysUntilOpen, deadline};
 }
 
 /* =========================================================
@@ -2026,19 +2036,28 @@ function renderDay(){
   const doneMap = store.get('chk', {});
   const prepDone = d.prep.length ? d.prep.filter((_, j) => doneMap[`d${d.idx}-${j}`]).length : 0;
   const prepRemain = d.prep.length - prepDone;
-  const jumpChipHtml = ti >= 0
-    ? `<button type="button" class="chip-btn today-jump-chip" id="todayJumpBtn">${uiIcon('locate')}<span>${state.day === ti ? '目前行程' : `回今天 D${ti+1}`}</span></button>`
+  // 今天的頁面由上方「下一站」橫幅負責跳轉，看板只在檢視其他天時提供「回今天」
+  const jumpChipHtml = (ti >= 0 && state.day !== ti)
+    ? `<button type="button" class="chip-btn today-jump-chip" id="todayJumpBtn">${uiIcon('locate')}<span>回今天 D${ti+1}</span></button>`
     : '';
 
   const dayMaps = (typeof TRIP_MAPS !== 'undefined' ? TRIP_MAPS : []).filter(m => m.days.includes(dayNum));
   const showPrepBtn = d.prep.length > 0 && (prepRemain > 0 || state.prepDrawerOpen);
-  const mobileQuickHtml = (d.hotel || d.prep.length || dayMaps.length) ? `
-    <div class="dayhead-quick">
-      ${hObj ? `<button type="button" class="dayhead-quick-btn is-hotel" onclick="openTaxiModal('${hObj.key}')">${uiIcon('taxi')}<span>司機卡</span></button>`
-        : (d.hotel ? `<a class="dayhead-quick-btn is-hotel" href="${mapUrl(d.hotel)}" target="_blank" rel="noopener">${uiIcon('map')}<span>住宿定位 ↗</span></a>` : '')}
+  // 手機版「今晚住宿」列（桌機由側欄「今晚住宿」卡負責）：點擊直接開司機大字卡
+  const stayInner = `${uiIcon('hotel')}
+      <span class="dayhead-stay-txt"><span class="dayhead-stay-lbl">今晚住</span><b>${esc(d.hotel)}</b></span>`;
+  const mobileStayHtml = d.hotel
+    ? (hObj
+      ? `<button type="button" class="dayhead-stay" onclick="openTaxiModal('${hObj.key}')" aria-label="今晚住 ${esc(d.hotel)}，開啟司機卡">${stayInner}<span class="dayhead-stay-act">${uiIcon('taxi')}<span>司機卡</span></span></button>`
+      : `<a class="dayhead-stay" href="${mapUrl(d.hotel)}" target="_blank" rel="noopener">${stayInner}<span class="dayhead-stay-act">${uiIcon('map')}<span>定位 ↗</span></span></a>`)
+    : '';
+  // 手機版「地圖 N・待辦 N」放在看板第一列右側（與篩選同列），不另佔一列
+  const mobileQuickBtnsHtml = (d.prep.length || dayMaps.length) ? `<span class="dayhead-quick">
       ${dayMaps.length ? `<button type="button" class="dayhead-quick-btn is-maps" id="mobileMapsQuickBtn" aria-expanded="false" aria-controls="dayMapsBox">${uiIcon('mapFold')}<span>地圖 ${dayMaps.length}</span></button>` : ''}
       ${d.prep.length ? `<button type="button" class="dayhead-quick-btn is-prep${prepRemain > 0 ? ' is-pending' : ''}" id="mobilePrepToggle" aria-expanded="${state.prepDrawerOpen}" aria-controls="mobilePrepDrawer"${showPrepBtn ? '' : ' hidden'}>${uiIcon('check')}<span id="mobilePrepLbl">${prepRemain > 0 ? `待辦 ${prepRemain}` : '已完成'}</span></button>` : ''}
-    </div>
+    </span>` : '';
+  const mobileQuickHtml = (d.hotel || d.prep.length) ? `
+    ${mobileStayHtml}
     ${d.prep.length ? `<div class="dayhead-prep-drawer" id="mobilePrepDrawer" ${state.prepDrawerOpen ? '' : 'hidden'}>
       ${d.prep.map((x, j) => {
         const id = `d${d.idx}-${j}`;
@@ -2059,7 +2078,8 @@ function renderDay(){
         <span class="reg-code">${reg}</span>
         <div class="dayhead-row1-acts">
           ${jumpChipHtml}
-          <button type="button" class="day-filter-toggle${state.filter !== 'all' ? ' is-active' : ''}" id="dayFilterToggle" aria-expanded="${state.dayFiltersOpen}" aria-controls="filters">${uiIcon('filter')}<span>${state.filter !== 'all' ? '篩選中' : '篩選'}</span></button>
+          ${mobileQuickBtnsHtml}
+          <button type="button" class="day-filter-toggle${state.filter !== 'all' ? ' is-active' : ''}" id="dayFilterToggle" aria-label="${state.filter !== 'all' ? '篩選中（行程類別）' : '篩選行程類別'}" aria-expanded="${state.dayFiltersOpen}" aria-controls="filters">${uiIcon('filter')}<span>${state.filter !== 'all' ? '篩選中' : '篩選'}</span></button>
         </div>
       </div>
       <h2>${esc(d.title)}</h2>
@@ -2465,12 +2485,16 @@ function renderBanner(){
   } else if (ti >= 0){
     const d = DAYS[ti];
     const next = d.parsed.find(p => p.start !== null && p.start > now.min);
-    html += `<div class="banner">
+    const nextTxt = next ? `下一站 ${next.time.split(/[-或／]/)[0].trim()} ${next.text.replace(/[【】「」]/g,' ').replace(/\s+/g,' ').trim()}` : '';
+    // 旅途中：整條橫幅可點，直接捲到時間軸上的「現在進行／下一站」卡
+    html += `<button type="button" class="banner is-jump" id="bannerJumpBtn"${nextTxt ? ` aria-label="Day ${ti+1}，${esc(nextTxt)}。點擊跳到這一筆行程"` : ''}>
       <span class="big" aria-hidden="true">${uiIcon('locate')}</span>
-      <div class="btxt"><b>Day ${ti+1}</b>｜${next ? `下一站 ${esc(next.time.split(/[-或／]/)[0].trim())} ${esc(next.text.replace(/[【】「」]/g,' ').replace(/\s+/g,' ').trim())}` : '今日行程已完成，好好休息！'}</div>
-    </div>`;
+      <span class="btxt"><b>Day ${ti+1}</b>｜${nextTxt ? esc(nextTxt) : '今日行程已完成，好好休息！'}</span>
+      <span class="banner-go">${uiIcon('chevDown')}</span>
+    </button>`;
   }
   $('#banner').innerHTML = html;
+  $('#bannerJumpBtn')?.addEventListener('click', jumpToToday);
 }
 
 /* =========================================================
@@ -2645,17 +2669,19 @@ function renderBookings(){
   const notesMap = store.get('bk_notes', {});
   const subChkMap = store.get('bk_sub', {});
 
-  let doneCnt = 0, openWaitCnt = 0, upcomingCnt = 0, skippedCnt = 0;
+  let doneCnt = 0, openWaitCnt = 0, upcomingCnt = 0, skippedCnt = 0, expiredCnt = 0;
   BOOKINGS.forEach(b => {
     const st = getBookingStatus(b);
     if (st.isSkipped) skippedCnt++;
     else if (st.isDone) doneCnt++;
+    else if (st.isExpired) expiredCnt++;
     else if (st.isOpen) openWaitCnt++;
     else upcomingCnt++;
   });
-  const activeTotal = BOOKINGS.length - skippedCnt;
+  const activeTotal = BOOKINGS.length - skippedCnt - expiredCnt;
   const pct = activeTotal > 0 ? Math.round(doneCnt / activeTotal * 100) : 100;
   if (state.bookingStatus === 'skipped' && skippedCnt === 0) state.bookingStatus = 'all';
+  if (state.bookingStatus === 'expired' && expiredCnt === 0) state.bookingStatus = 'all';
 
   const bqOpen = $('#bqWrap') && !$('#bqWrap').hidden;
   const bqActive = bqOpen || !!q;
@@ -2665,7 +2691,7 @@ function renderBookings(){
       <div class="bk-hero-top">
         <div>
           <h2 class="bk-hero-title">${uiIcon('ticket')}<span>訂票進度 · <b>${doneCnt} / ${activeTotal}</b>（${pct}%）</span></h2>
-          <div class="bk-hero-sub"><span>待訂 ${openWaitCnt} · 即將 ${upcomingCnt}${skippedCnt ? ` · 免訂 ${skippedCnt}` : ''} · 點開卡片查看日本時間與備忘錄</span>${cloudSync.pillHtml()}</div>
+          <div class="bk-hero-sub"><span>待訂 ${openWaitCnt} · 即將 ${upcomingCnt}${expiredCnt ? ` · 已過期 ${expiredCnt}` : ''}${skippedCnt ? ` · 免訂 ${skippedCnt}` : ''} · 點開卡片查看日本時間與備忘錄</span>${cloudSync.pillHtml()}</div>
         </div>
         <div class="bk-hero-actions">
           <button type="button" class="hero-pill-btn ${bqActive ? 'active' : ''}" id="toggleBqBtn" aria-expanded="${bqOpen}" aria-controls="bqWrap">${uiIcon('search')}<span>搜本頁</span></button>
@@ -2696,11 +2722,12 @@ function renderBookings(){
   };
 
   const stOpts = [
-    ['all', `<span>全部 (${activeTotal})</span>`, activeTotal],
+    ['all', `<span>全部 (${BOOKINGS.length - skippedCnt})</span>`, BOOKINGS.length - skippedCnt],
     ['open', `${uiIcon('flame')}<span>待訂 (${openWaitCnt})</span>`, openWaitCnt],
     ['upcoming', `${uiIcon('clock')}<span>即將 (${upcomingCnt})</span>`, upcomingCnt],
     ['done', `${uiIcon('check')}<span>已訂 (${doneCnt})</span>`, doneCnt]
   ];
+  if (expiredCnt > 0) stOpts.push(['expired', `${uiIcon('clock')}<span>已過期 (${expiredCnt})</span>`, expiredCnt]);
   if (skippedCnt > 0) stOpts.push(['skipped', `${uiIcon('ban')}<span>免預訂 (${skippedCnt})</span>`, skippedCnt]);
   $('#bookingStatusFilters').innerHTML = stOpts.map(([k,l,cnt]) => {
     const dis = cnt === 0 && k !== 'all';
@@ -2713,8 +2740,9 @@ function renderBookings(){
     const st = getBookingStatus(b);
     if (state.bookingStatus === 'skipped') return st.isSkipped;
     if (st.isSkipped) return false;
+    if (state.bookingStatus === 'expired') return st.isExpired;
     if (state.bookingStatus === 'open' && (st.isDone || !st.isOpen)) return false;
-    if (state.bookingStatus === 'upcoming' && (st.isDone || st.isOpen)) return false;
+    if (state.bookingStatus === 'upcoming' && (st.isDone || st.isOpen || st.isExpired)) return false;
     if (state.bookingStatus === 'done' && !st.isDone) return false;
     return true;
   });
@@ -2732,7 +2760,7 @@ function renderBookings(){
     }).join('');
   $('#bookingCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingCat = b.dataset.bc; renderBookings(); });
 
-  const bkRank = st => (st.isSkipped ? 3 : st.isDone ? 2 : st.isOpen ? 0 : 1);
+  const bkRank = st => (st.isSkipped ? 4 : st.isExpired ? 3 : st.isDone ? 2 : st.isOpen ? 0 : 1);
   const filtered = statusBase.filter(b => {
     if (state.bookingCat !== 'all' && b.cat !== state.bookingCat) return false;
     if (q){
@@ -2744,7 +2772,7 @@ function renderBookings(){
     const sa = getBookingStatus(a), sb = getBookingStatus(b);
     const diff = bkRank(sa) - bkRank(sb);
     if (diff !== 0) return diff;
-    if (!sa.isSkipped && !sa.isDone && !sa.isOpen) {
+    if (!sa.isSkipped && !sa.isDone && !sa.isOpen && !sa.isExpired) {
       const da = (sa.daysUntilOpen ?? 9999) - (sb.daysUntilOpen ?? 9999);
       if (da !== 0) return da;
     }
@@ -2756,7 +2784,7 @@ function renderBookings(){
     return !s.isSkipped && !s.isDone && s.isOpen;
   }) || filtered.find(b => {
     const s = getBookingStatus(b);
-    return !s.isSkipped && !s.isDone;
+    return !s.isSkipped && !s.isDone && !s.isExpired;
   });
   const topUrgentId = topUrgentItem ? topUrgentItem.id : null;
 
@@ -2773,11 +2801,14 @@ function renderBookings(){
   $('#bookingGrid').innerHTML = filtered.map(b => {
     const st = getBookingStatus(b);
     const isTopUrgent = b.id === topUrgentId;
-    const cardStateCls = st.isSkipped ? 'is-skipped' : st.isDone ? 'is-done' : st.isOpen ? 'is-open' : '';
+    const cardStateCls = st.isSkipped ? 'is-skipped' : st.isDone ? 'is-done' : st.isExpired ? 'is-expired' : st.isOpen ? 'is-open' : '';
+    const deadlineTxt = st.deadline ? st.deadline.slice(5).split('-').map(Number).join('/') : '';
     const statusBadge = st.isSkipped
       ? `<span class="pill">${uiIcon('ban')}<span>免預訂</span></span>`
       : st.isDone
         ? `<span class="pill done">${uiIcon('check')}<span>已完成</span></span>`
+        : st.isExpired
+          ? `<span class="pill expired">${uiIcon('clock')}<span>已過期・未訂</span></span>`
         : st.isOpen
           ? `<span class="pill urgent">${uiIcon('flame')}<span>已開放預訂</span></span>`
           : `<span class="pill upcoming">${uiIcon('clock')}<span>倒數 ${st.daysUntilOpen} 天（${esc(b.openDate.replace(/-/g,'/'))}）</span></span>`;
@@ -2793,8 +2824,8 @@ function renderBookings(){
     const confTxt = (notesMap[b.id] || '').trim() || b.confSummary || '';
     const openFirstLine = (b.openTwt || '').split('\n')[0];
     const isPrebookedText = /已預訂|已訂妥/.test(openFirstLine);
-    const canCollapse = st.isDone || st.isSkipped;
-    const autoExpandList = state.bookingStatus === 'done' || state.bookingStatus === 'skipped' || state.bookingDay !== 'all' || !!q;
+    const canCollapse = st.isDone || st.isSkipped || st.isExpired;
+    const autoExpandList = state.bookingStatus === 'done' || state.bookingStatus === 'skipped' || state.bookingStatus === 'expired' || state.bookingDay !== 'all' || !!q;
 
     if (canCollapse && !autoExpandList && !expandedDoneBks.has(b.id)) {
       return `<div class="box bk-card ${cardStateCls} is-bk-collapsed" id="bk-card-${b.id}">
@@ -2802,7 +2833,7 @@ function renderBookings(){
           ${statusBadge}
           <span class="bk-col-body">
             <span class="bk-col-title">${esc(b.title)}</span>
-            <span class="bk-col-meta">${esc(confTxt || b.dayLabel)}</span>
+            <span class="bk-col-meta">${esc(confTxt || (st.isExpired ? `${b.bookBy ? '預訂截止' : '使用日'} ${deadlineTxt} 已過 · ${b.dayLabel}` : b.dayLabel))}</span>
           </span>
           <span class="bk-col-chev" aria-hidden="true">${UI_ICONS.chevDown}</span>
         </button>
@@ -2813,9 +2844,11 @@ function renderBookings(){
       ? (confTxt
         ? `<div class="bk-open-twt is-confirmed card-hd-ic">${uiIcon('check')}<span>確認資訊：<b>${esc(confTxt)}</b></span></div>`
         : `<div class="bk-open-twt is-confirmed card-hd-ic">${uiIcon('check')}<span>預訂狀態：<b>已完成預訂</b>${!isPrebookedText && openFirstLine ? `（原開放：${esc(openFirstLine)}）` : ''}</span></div>`)
+      : st.isExpired
+        ? `<div class="bk-open-twt card-hd-ic">${uiIcon('clock')}<span>${b.bookBy ? '預訂截止' : '最後使用日'}：<b>${esc(deadlineTxt)}（已過）</b>；若其實已訂，按「標記已訂」即可</span></div>`
       : (isPrebookedText
         ? `<div class="bk-open-twt card-hd-ic">${uiIcon('clock')}<span>狀態備註：<b>原標記已預訂（目前手動改為待確認）</b></span></div>`
-        : `<div class="bk-open-twt card-hd-ic">${uiIcon('clock')}<span>最早可訂：<b>${esc(openFirstLine)}</b></span></div>`);
+        : `<div class="bk-open-twt card-hd-ic">${uiIcon('clock')}<span>最早可訂：<b>${esc(openFirstLine)}</b>${b.bookBy && st.isOpen ? `・最晚 <b>${esc(deadlineTxt)}</b> 前` : ''}</span></div>`);
     const detailsSummary = (b.cal && b.cal.length)
       ? '詳情、備註與行事曆'
       : '詳情、注意事項與備忘';
@@ -2836,7 +2869,7 @@ function renderBookings(){
         ${st.isSkipped ? `
           <button type="button" class="btn primary btn-sm" data-skip-bk="${b.id}">${uiIcon('undo')}<span>恢復提醒</span></button>
         ` : `
-          <a class="btn ${st.isDone ? '' : 'primary '}btn-sm" href="${esc(b.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>${st.isDone ? '查看官網 ↗' : '前往預訂 ↗'}</span></a>
+          <a class="btn ${st.isDone || st.isExpired ? '' : 'primary '}btn-sm" href="${esc(b.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>${st.isDone || st.isExpired ? '查看官網 ↗' : '前往預訂 ↗'}</span></a>
           <button type="button" class="btn btn-sm ${st.isDone?'done-soft':'pending-soft'}" data-toggle-bk="${b.chkKey}">
             ${st.isDone ? `${uiIcon('check')}<span>已預訂</span>` : `${uiIcon('pin')}<span>標記已訂</span>`}
           </button>

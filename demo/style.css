@@ -681,6 +681,7 @@ details.collapsible[open] > summary::after,
 .pill.urgent{background:var(--warn-bg);color:var(--urgent);border-color:color-mix(in srgb,var(--warn-line) 55%,var(--line))}
 .pill.upcoming{background:var(--tip-bg);color:var(--tip-ink);border-color:color-mix(in srgb,var(--tip-line) 55%,var(--line))}
 .pill.done{background:var(--done-bg);color:var(--done-ink);border-color:var(--done-border)}
+.pill.expired{background:var(--surface2);color:var(--muted);border-color:var(--line)}
 
 .grid-wide{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,24rem),1fr));gap:.9rem;align-items:start}
 #transitGrid{align-items:stretch}
@@ -749,6 +750,18 @@ html[data-theme="dark"] .banner{
 .banner .big{font-size:1.05rem;flex:0 0 auto;color:var(--primary);display:inline-flex;align-items:center}
 .banner .btxt{min-width:0;flex:1;white-space:normal;word-break:break-word}
 .banner b{font-size:clamp(13.5px,.92rem,18.5px);font-weight:800}
+.banner.is-jump{
+  width:100%;
+  min-height:44px;
+  font-family:inherit;
+  text-align:left;
+  cursor:pointer;
+  transition:border-color .14s,background-color .14s;
+}
+.banner.is-jump:hover{border-color:var(--primary)}
+.banner.is-jump:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.banner.is-jump:active{background:color-mix(in srgb,var(--primary) 14%,var(--primary-soft))}
+.banner-go{flex:0 0 auto;color:var(--primary);display:inline-flex;align-items:center;margin-left:auto}
 
 .daywrap{display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
 .daywrap > *{min-width:0}
@@ -1342,6 +1355,7 @@ a.place:hover{background:color-mix(in srgb,var(--primary) 10%,transparent)}
 .bk-card.is-open{border-color:color-mix(in srgb,var(--warn-line) 42%,var(--line))}
 .bk-card.is-done{border-color:color-mix(in srgb,var(--done-border) 35%,var(--line))}
 .bk-card.is-skipped{opacity:.82}
+.bk-card.is-expired{background:var(--surface2);border-color:var(--line)}
 .bk-card.is-top-urgent{border-color:color-mix(in srgb,var(--warn-line) 62%,var(--line));background:color-mix(in srgb,var(--warn-bg) 32%,var(--surface))}
 .bk-card.is-bk-collapsed{padding:0;overflow:hidden}
 .bk-collapsed-btn{
@@ -2594,6 +2608,43 @@ html[data-theme="dark"] .font-popover{
   padding:2px 10px;
   border-radius:999px;
 }
+.dayhead-stay{
+  display:none;
+  width:100%;
+  margin-top:8px;
+  align-items:center;
+  gap:8px;
+  padding:6px 6px 6px 10px;
+  min-height:44px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--text);
+  font:inherit;
+  font-size:clamp(13.5px,.86rem,17px);
+  text-align:left;
+  text-decoration:none;
+  cursor:pointer;
+  transition:border-color .14s,background-color .14s;
+}
+.dayhead-stay:hover,
+.dayhead-stay:focus-visible{border-color:var(--line-strong);background:var(--primary-soft)}
+.dayhead-stay > .u-ic{color:var(--reg-accent,var(--primary))}
+.dayhead-stay-txt{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;overflow:hidden}
+.dayhead-stay-lbl{flex:0 0 auto;color:var(--muted);font-size:.92em}
+.dayhead-stay-txt b{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dayhead-stay-act{
+  flex:0 0 auto;
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:4px 10px;
+  border-radius:999px;
+  background:var(--primary-solid);
+  color:var(--primary-solid-ink);
+  font-size:.9em;
+  font-weight:700;
+}
 .dayhead-prep-drawer{
   width:100%;
   margin-top:8px;
@@ -2660,6 +2711,11 @@ html[data-theme="dark"] .font-popover{
   .desktop-only-side{display:none!important}
   .day-maps-bar[data-mob-hidden="true"]{display:none}
   .dayhead-quick{display:flex}
+  .dayhead-stay{display:flex}
+  .dayhead-row1-acts .dayhead-quick{margin-top:0;gap:2px 6px;flex-wrap:nowrap}
+  .dayhead .row1 .reg-code{display:none}
+  .dayhead-row1-acts{gap:2px}
+  .day-filter-toggle:not(.is-active) > span:not(.u-ic){display:none}
   .day-maps-chev{display:inline-flex}
   .day-maps-bar{padding:.42rem .68rem;margin:.32rem 0 .48rem}
   .day-maps-bar[data-collapsed="true"] .day-maps-hd{margin-bottom:0}
@@ -2671,6 +2727,7 @@ html[data-theme="dark"] .font-popover{
   .banner{padding:6px 10px;margin-bottom:6px;font-size:13px;line-height:1.35;gap:6px}
   .banner .big{font-size:15px;line-height:1}
   .banner b{font-size:13.5px}
+  .banner.is-jump .btxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .daypicker-wrap{margin-bottom:0}
   .daypicker{padding:2px 6px 2px 1px}
   .daypicker button{padding:.36rem .52rem;min-height:44px}
