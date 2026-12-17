@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1f3a5f">
+<meta name="theme-color" content="#FFFFFF">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,21 +23,21 @@
 <a class="skip-link" href="#main">跳至主要內容</a>
 
 <header class="top">
+  <div class="header-rail" aria-hidden="true"></div>
   <div class="top-row">
     <h1 class="brand">
-      <span class="logo u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 19l6.2-10.5a3.2 3.2 0 0 1 5.6 0L21 19H3z"/><path d="M8.7 11.8l1.6 1.2 1.7-1.2 1.7 1.2 1.6-1.2"/></svg></span>
+      <span class="logo u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2.5 18.5C6.4 17.2 8.6 12.2 10 7.6l2 .6 2-.8c1.4 4.7 3.6 9.8 7.5 11.1H2.5z"/><path d="M8.1 12.4c1.2.9 2.2-.6 3.9-.1 1.4.4 2.4-.9 3.9.1"/></svg></span>
       <span class="t">2027 關東家族旅行</span>
     </h1>
     <span class="net-pill" id="netPill" role="status"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.6M14.3 10.6A10 10 0 0 1 19 13M12 20h.01"/></svg></span><span>離線</span></span>
-    <button type="button" class="iconbtn theme-toggle-btn" id="headerThemeBtn" aria-label="切換淺色或深色模式" title="切換淺色／深色模式"><span class="u-ic" id="headerThemeIc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span class="lbl" id="headerThemeLbl">深色</span></button>
     <div class="tools">
-      <button type="button" class="iconbtn" id="globalSearchBtn" aria-label="全站綜合搜尋" title="全站綜合搜尋"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span class="lbl">搜尋</span></button>
+      <button type="button" class="iconbtn search-tool-btn" id="globalSearchBtn" aria-label="全站綜合搜尋" title="全站綜合搜尋"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span class="lbl">搜尋</span></button>
       <button type="button" class="iconbtn" id="phraseHubBtn" aria-label="旅途日語溝通手冊" title="全場景日語溝通卡"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.5 8.5 0 1 1 16.1-3.8z"/><path d="M8.5 11.5h7M8.5 15h4.5"/></svg></span><span class="lbl">日語</span></button>
       <button type="button" class="iconbtn" id="calcBtn" aria-label="快速日幣台幣換算" title="快速匯率換算"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6.5 4.5L12 12l5.5-7.5M7 13h10M7 16.5h10M12 12v8.5"/></svg></span><span class="lbl">匯率</span></button>
-      <button type="button" class="iconbtn" id="fontCycleBtn" aria-label="選擇字級大小" aria-haspopup="menu" aria-expanded="false" aria-controls="fontPopover" title="點擊選擇字級大小">Aa <span id="fontLbl" class="font-lbl">標準</span></button>
+      <button type="button" class="iconbtn" id="fontCycleBtn" aria-label="顯示與字級設定" aria-haspopup="dialog" aria-expanded="false" aria-controls="fontPopover" title="調整字級大小與外觀模式">Aa</button>
     </div>
   </div>
-  <div class="font-popover" id="fontPopover" role="menu" aria-label="選擇字級大小" hidden></div>
+  <div class="font-popover" id="fontPopover" role="dialog" aria-label="字級與外觀顯示設定" hidden></div>
   <nav class="tabs" aria-label="主分頁導覽"></nav>
 </header>
 
@@ -61,7 +61,7 @@
       </div>
       <div>
         <div class="dayhead" id="dayhead"></div>
-        <div class="filters hscroll" id="filters" role="group" aria-label="篩選類別"></div>
+        <div class="filters hscroll" id="filters" role="group" aria-label="篩選類別" hidden></div>
         <div id="dayMapsBar"></div>
         <div id="placeTipBar"></div>
         <ol class="timeline" id="timeline"></ol>
@@ -76,10 +76,10 @@
     <div id="bookingDash"></div>
     <div class="searchbox" id="bqWrap" hidden>
       <label class="sr-only" for="bq">搜尋訂票與預訂項目</label>
-      <input id="bq" type="search" placeholder="搜尋預訂項目、日期、注意事項…（例：晴空塔、新幹線、12/01）" autocomplete="off">
+      <input id="bq" name="bq" type="search" placeholder="搜尋預訂項目、日期、注意事項…（例：晴空塔、新幹線、12/01）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="bookingStatusFilters" role="group" aria-label="依預訂狀態篩選"></div>
-    <div class="filters hscroll" id="bookingCatFilters" role="group" aria-label="依類別篩選"></div>
+    <div class="filters hscroll" id="bookingCatFilters" role="group" aria-label="依類別篩選" hidden></div>
     <div id="bookingDayBar"></div>
     <div class="grid-wide" id="bookingGrid"></div>
   </section>
@@ -98,20 +98,21 @@
           <div class="bk-hero-sub"><span id="transitCount"></span><span>離線班次速查＋官網連結</span></div>
         </div>
         <div class="bk-hero-actions">
+          <button type="button" class="hero-pill-btn" id="toggleTtCatBtn" aria-expanded="false" aria-controls="transitCatFilters"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span><span>分類</span></button>
           <button type="button" class="hero-pill-btn" id="toggleTqBtn" aria-expanded="false" aria-controls="tqWrap"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜本頁</span></button>
         </div>
       </div>
     </div>
     <div class="searchbox" id="tqWrap" hidden>
       <label class="sr-only" for="tq">搜尋交通時刻表與連結</label>
-      <input id="tq" type="search" placeholder="搜尋路線、車站、車次、編號…（例：Skyliner、江之電、#24）" autocomplete="off">
+      <input id="tq" name="tq" type="search" placeholder="搜尋路線、車站、車次、編號…（例：Skyliner、江之電、#24）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="transitDayFilters" role="group" aria-label="依行程日篩選"></div>
-    <div class="filters hscroll" id="transitCatFilters" role="group" aria-label="依交通分類篩選"></div>
+    <div class="filters hscroll" id="transitCatFilters" role="group" aria-label="依交通分類篩選" hidden></div>
     <div class="tt-quick-bar">
       <div class="tt-quick-hd">
         <span><b id="quickTtTitle"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2L4.5 13.5h6.5L10 22l9.5-12H13V2z"/></svg></span><span>離線班次速查表</span></b><small id="quickTtSub">主班次・備案・月台（無網路可查）</small></span>
-        <button type="button" class="exp-ghost-btn active" id="toggleQuickTtBtn" aria-expanded="true" aria-controls="quickTtWrap">收合 ▲</button>
+        <button type="button" class="exp-ghost-btn active" id="toggleQuickTtBtn" aria-expanded="true" aria-controls="quickTtWrap"><span>收合</span><span class="u-ic toggle-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span></button>
       </div>
       <div id="quickTtWrap" class="quick-tt-wrap"></div>
     </div>
@@ -128,16 +129,17 @@
           <div class="bk-hero-sub"><span id="foodCount"></span><span>點店名看離線日文名片與發音</span></div>
         </div>
         <div class="bk-hero-actions">
+          <button type="button" class="hero-pill-btn" id="toggleFdTierBtn" aria-expanded="false" aria-controls="foodTierFilters"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span><span>分級</span></button>
           <button type="button" class="hero-pill-btn" id="toggleFqBtn" aria-expanded="false" aria-controls="fqWrap"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜本頁</span></button>
         </div>
       </div>
     </div>
     <div class="searchbox" id="fqWrap" hidden>
       <label class="sr-only" for="fq">搜尋餐廳</label>
-      <input id="fq" type="search" placeholder="搜尋餐廳、料理或點餐方式…（例：敘敘苑、鰻魚飯、壽司郎、中文平板）" autocomplete="off">
+      <input id="fq" name="fq" type="search" placeholder="搜尋餐廳、料理或點餐方式…（例：敘敘苑、鰻魚飯、壽司郎、中文平板）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="foodDayFilters" role="group" aria-label="依天數篩選餐廳"></div>
-    <div class="filters hscroll" id="foodTierFilters" role="group" aria-label="依等級篩選餐廳"></div>
+    <div class="filters hscroll" id="foodTierFilters" role="group" aria-label="依等級篩選餐廳" hidden></div>
     <div class="grid-wide" id="foodGrid"></div>
   </section>
 
@@ -172,7 +174,7 @@
     <div class="box pack-add-bar">
       <div class="add-chk-row">
         <label class="sr-only" for="customChkInput">新增個人打包項目（僅存此裝置）</label>
-        <input id="customChkInput" type="text" placeholder="新增打包項目（例：雪鏡）" autocomplete="off">
+        <input id="customChkInput" name="customChkInput" type="text" placeholder="新增打包項目（例：雪鏡）…" autocomplete="off">
         <button type="button" class="btn primary btn-sm" id="addCustomChkBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>新增</span></button>
       </div>
     </div>
@@ -190,6 +192,7 @@
         <div class="bk-hero-actions">
           <button type="button" class="hero-pill-btn" id="mapOfflineBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg></span><span>下載離線包</span></button>
           <button type="button" class="hero-pill-btn" id="mapCarNaviBtn" title="河口湖自駕車機導航（電話／MapCode）"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 17H3.5a1 1 0 0 1-1-1v-4.2l1.8-4.1A2 2 0 0 1 6.1 6.5h11.8a2 2 0 0 1 1.8 1.2l1.8 4.1V16a1 1 0 0 1-1 1H19M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M9 17h6M3.5 12h17"/></svg></span><span>車機導航</span></button>
+          <button type="button" class="hero-pill-btn" id="toggleMpCatBtn" aria-expanded="false" aria-controls="mapCatFilters"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span><span>分類</span></button>
           <button type="button" class="hero-pill-btn" id="toggleMqBtn" aria-expanded="false" aria-controls="mqWrap"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><span>搜本頁</span></button>
         </div>
       </div>
@@ -197,10 +200,10 @@
     </div>
     <div class="searchbox" id="mqWrap" hidden>
       <label class="sr-only" for="mq">搜尋地圖與圖表</label>
-      <input id="mq" type="search" placeholder="搜尋車站、景點、樓層、停車場、巴士…（例：東京站、晴空塔、忍野八海、西武巴士）" autocomplete="off">
+      <input id="mq" name="mq" type="search" placeholder="搜尋車站、景點、樓層、停車場、巴士…（例：東京站、晴空塔、忍野八海、西武巴士）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="mapDayFilters" role="group" aria-label="依行程日篩選地圖"></div>
-    <div class="filters hscroll" id="mapCatFilters" role="group" aria-label="依分類篩選地圖"></div>
+    <div class="filters hscroll" id="mapCatFilters" role="group" aria-label="依分類篩選地圖" hidden></div>
     <div class="maps-grid" id="mapsGrid"></div>
   </section>
 
@@ -230,7 +233,7 @@
     <div class="modal-body">
       <div class="searchbox">
         <label class="sr-only" for="hubSearch">搜尋日語會話</label>
-        <input id="hubSearch" type="search" placeholder="搜尋關鍵字（例：免稅、置物櫃、雪胎）" autocomplete="off">
+        <input id="hubSearch" name="hubSearch" type="search" placeholder="搜尋關鍵字（例：免稅、置物櫃、雪胎）…" autocomplete="off">
       </div>
       <div class="filters hscroll" id="hubCats" role="group" aria-label="依旅途情境篩選日語會話"></div>
       <div id="partyBar" class="party-bar">
@@ -256,7 +259,7 @@
     <div class="modal-body">
       <div class="searchbox">
         <label class="sr-only" for="q">搜尋行程、訂票、時刻表與餐廳</label>
-        <input id="q" type="search" placeholder="搜尋景點、餐廳、班次、訂票提醒、時刻表…（例：晴空塔、はくたか、黑貓、樹冰祭、敘敘苑）" autocomplete="off">
+        <input id="q" name="q" type="search" placeholder="搜尋景點、餐廳、班次、訂票提醒、時刻表…（例：晴空塔、はくたか、黑貓、樹冰祭、敘敘苑）" autocomplete="off">
       </div>
       <div class="results" id="results"></div>
       <div id="searchHint" class="search-hint">輸入關鍵字即可一次搜尋 10 天行程、推薦餐廳、訂票提醒、交通時刻表與地圖圖庫。</div>
@@ -303,7 +306,7 @@
       <span class="taxi-tel" id="taxiTel"></span>
       <button type="button" class="btn btn-sm taxi-copy-btn" id="taxiCopyTelBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span><span>複製電話</span></button>
     </div>
-    <div class="taxi-tip">💡 可將電話號碼提供給司機輸入車機導航</div>
+    <div class="taxi-tip"><span class="inline-ic"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg></span><span>可將電話號碼提供給司機輸入車機導航</span></span></div>
     <div class="display-actions">
       <a class="btn primary" id="taxiMapBtn" href="#" target="_blank" rel="noopener"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.3-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.7 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg></span><span>Google 地圖 ↗</span></a>
       <button type="button" class="btn" id="taxiSpeakBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><span>朗讀目的地</span></button>
@@ -322,19 +325,20 @@
     <div class="modal-body">
       <div class="calc-rate-row">
         <label for="mRateInp">1 JPY =</label>
-        <input id="mRateInp" type="number" step="0.001" value="0.215" inputmode="decimal">
+        <input id="mRateInp" name="rate" type="number" step="0.001" value="0.215" inputmode="decimal" autocomplete="off">
         <span>TWD</span>
         <button type="button" class="btn btn-sm" id="rateLiveBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></span><span>即時匯率</span></button>
       </div>
       <div id="rateNote" class="rate-note"></div>
       <div class="calc-row">
-        <div><label for="mJpyInp">日幣 (JPY ¥)</label><input id="mJpyInp" type="number" value="1000" inputmode="decimal"></div>
+        <div><label for="mJpyInp">日幣 (JPY ¥)</label><input id="mJpyInp" name="jpy" type="number" value="1000" inputmode="decimal" autocomplete="off"></div>
         <div class="calc-swap" aria-hidden="true">↔</div>
-        <div><label for="mTwdInp">台幣 (TWD $)</label><input id="mTwdInp" type="number" value="215" inputmode="decimal"></div>
+        <div><label for="mTwdInp">台幣 (TWD $)</label><input id="mTwdInp" name="twd" type="number" value="215" inputmode="decimal" autocomplete="off"></div>
       </div>
       <div class="preset-chips" id="mCalcPresets">
         <button type="button" data-jpy="500">¥500</button>
         <button type="button" data-jpy="1000">¥1,000</button>
+        <button type="button" data-jpy="2000">¥2,000</button>
         <button type="button" data-jpy="3000">¥3,000</button>
         <button type="button" data-jpy="5000">¥5,000</button>
         <button type="button" data-jpy="10000">¥10,000</button>
@@ -378,30 +382,30 @@
         <div class="mv-sub" id="mvSub"></div>
       </div>
       <div class="mv-hd-actions">
-        <a class="mv-drive-btn" id="mvDriveLink" href="#" target="_blank" rel="noopener" title="開啟 Google Drive 原始 PDF"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M20 14v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V5.5A1.5 1.5 0 0 1 5.5 4H10"/></svg></span><span>原檔 PDF</span></a>
+        <a class="mv-drive-btn" id="mvDriveLink" href="#" target="_blank" rel="noopener" title="開啟 Google Drive 原始 PDF"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 14L20 4M20 14v5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19V5.5A1.5 1.5 0 0 1 5.5 4H10"/></svg></span><span><span class="mv-pdf-full">原檔 </span>PDF</span></a>
         <button type="button" class="modal-close" id="closeMapViewerBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></span><span>關閉</span></button>
       </div>
     </div>
     <div class="mv-summary-wrap" id="mvSummaryWrap" hidden>
       <button type="button" class="mv-summary-toggle" id="mvSummaryToggle" aria-expanded="false">
         <span id="mvSummaryLabel"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4V4z"/></svg></span><span>本團重點提示與動線摘要</span></span>
-        <span class="mv-chev" aria-hidden="true">▼</span>
+        <span class="mv-chev u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
       </button>
       <div class="mv-summary-body" id="mvSummaryBody" hidden></div>
     </div>
     <div class="mv-tabs hscroll" id="mvTabs" role="tablist" aria-label="地圖頁籤" hidden></div>
     <div class="mv-stage" id="mvStage" tabindex="0" aria-label="可縮放地圖檢視區（雙擊或使用下方按鈕縮放）">
       <div class="mv-loading" id="mvLoading">載入地圖中…</div>
-      <img class="mv-img" id="mvImg" alt="" draggable="false">
+      <img class="mv-img" id="mvImg" width="1600" height="1130" alt="" draggable="false">
       <div class="mv-hint" id="mvHint">雙指縮放・雙擊放大・拖曳移動</div>
     </div>
     <div class="mv-controls" id="mvControls" role="toolbar" aria-label="地圖縮放與瀏覽控制">
-      <button type="button" class="mv-ctrl-btn" id="mvPrevBtn" aria-label="上一頁" hidden>◀</button>
+      <button type="button" class="mv-ctrl-btn" id="mvPrevBtn" aria-label="上一頁" hidden><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></span></button>
       <button type="button" class="mv-ctrl-btn" id="mvZoomOutBtn" aria-label="縮小">−</button>
       <button type="button" class="mv-ctrl-btn mv-zoom-reset" id="mvZoomResetBtn" aria-label="重設縮放比例">100%</button>
       <button type="button" class="mv-ctrl-btn" id="mvZoomInBtn" aria-label="放大">＋</button>
-      <button type="button" class="mv-ctrl-btn" id="mvNextBtn" aria-label="下一頁" hidden>▶</button>
-      <button type="button" class="mv-ctrl-btn mv-dim-btn" id="mvDimBtn" aria-pressed="false" aria-label="切換護眼降亮模式" title="夜間／暗色模式降亮護眼"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span></button>
+      <button type="button" class="mv-ctrl-btn" id="mvNextBtn" aria-label="下一頁" hidden><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      <button type="button" class="mv-ctrl-btn mv-dim-btn" id="mvDimBtn" aria-pressed="false" aria-label="切換護眼降亮模式" title="夜間／暗色模式降亮護眼"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span><span>降亮</span></button>
     </div>
   </div>
 </div>
