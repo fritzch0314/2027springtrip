@@ -668,11 +668,14 @@ details.collapsible[open] > summary::after,
 .pill{
   display:inline-flex;
   align-items:center;
+  flex-shrink:0;
+  white-space:nowrap;
   gap:.25rem;
   border-radius:999px;
-  padding:.08rem .62rem;
-  font-size:.8rem;
+  padding:.14rem .6rem;
+  font-size:clamp(12px,.8rem,16px);
   font-weight:700;
+  line-height:1.35;
   background:var(--surface2);
   color:var(--text);
   border:1px solid var(--line);
@@ -920,8 +923,9 @@ html[data-theme="dark"] .dayhead-silhouette{opacity:.22}
   margin:5px 0 2px;
   font-size:clamp(19px,1.24rem,26px);
   line-height:1.32;
-  padding-right:86px;
+  padding-right:110px;
 }
+.dh-seg{display:inline-block}
 .wx{display:flex;flex-wrap:wrap;gap:.25rem .85rem;font-size:.86rem;font-weight:500;color:var(--muted);margin-top:.15rem}
 .wx:empty{display:none}
 .wxnote{font-weight:400;font-size:.84rem}
@@ -2675,7 +2679,7 @@ html[data-theme="dark"] .font-popover{
   .daypicker{padding:2px 6px 2px 1px}
   .daypicker button{padding:.36rem .52rem;min-height:44px}
   .dayhead{padding:11px 12px 10px;margin-bottom:4px}
-  .dayhead h2{font-size:clamp(18px,1.16rem,24px);margin:4px 0 2px}
+  .dayhead h2{font-size:clamp(18px,1.16rem,24px);margin:4px 0 2px;padding-right:0}
   .filters{margin:0 0 6px}
   .place-tip{padding:6px 10px;margin-bottom:6px;font-size:clamp(12.5px,.8rem,15px)}
   .font-popover{right:10px;width:248px}

@@ -2016,6 +2016,12 @@ function timetableChipLabel(tid){
   return s;
 }
 
+function formatSignboardTitle(title){
+  const segs = String(title || '').match(/[^・！（）]+[・！]?|（[^）]*）/g);
+  if (!segs || segs.length <= 1) return esc(title);
+  return segs.map(seg => seg.length <= 9 ? `<span class="dh-seg">${esc(seg)}</span>` : esc(seg)).join('');
+}
+
 function renderDay(){
   const d = DAYS[state.day];
   const dayNum = state.day + 1;
@@ -2062,7 +2068,7 @@ function renderDay(){
           <button type="button" class="day-filter-toggle${state.filter !== 'all' ? ' is-active' : ''}" id="dayFilterToggle" aria-expanded="${state.dayFiltersOpen}" aria-controls="filters">${uiIcon('filter')}<span>${state.filter !== 'all' ? '篩選中' : '篩選'}</span></button>
         </div>
       </div>
-      <h2>${esc(d.title)}</h2>
+      <h2>${formatSignboardTitle(d.title)}</h2>
       <div class="wx" id="wx"></div>
       ${mobileQuickHtml}
     </div>`;
