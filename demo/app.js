@@ -151,7 +151,7 @@ const UI_ICONS = {
   users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a4.5 4.5 0 0 1 4 4.5"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
   install: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg>',
-  settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
+  settings: '<svg viewBox="0 0 24 24"><path d="M4 7h4M12 7h8M4 12h10M18 12h2M4 17h6M14 17h6"/><circle cx="10" cy="7" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="12" cy="17" r="2"/></svg>',
   ban: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4V4z"/></svg>',
@@ -213,7 +213,7 @@ function updateFadeEl(el){
   const hasMore = el.scrollWidth > el.clientWidth + 3 && el.scrollLeft < (el.scrollWidth - el.clientWidth - 3);
   el.classList.toggle('has-fade-r', hasMore);
 }
-const HSCROLL_FADE_SEL = '.filters.hscroll, .daypicker, .day-maps-chips.hscroll, .mv-tabs, .subtabs.show, .dayhead-quick.hscroll';
+const HSCROLL_FADE_SEL = '.filters.hscroll, .daypicker, .day-maps-chips.hscroll, .mv-tabs, .dayhead-quick.hscroll';
 function syncHScrollFades(root = document){
   const scope = root || document;
   const list = [...scope.querySelectorAll(HSCROLL_FADE_SEL)];
@@ -605,12 +605,21 @@ function renderText(text, day){
 function fmtDate(d){ const [y,m,dd] = d.date.split('-'); return `${+m}/${+dd}（${d.wd}）`; }
 function dayChipLabel(d, i){ return `D${i + 1} ${+d.date.slice(5,7)}/${+d.date.slice(8,10)}`; }
 
+function mealBlockTiers(tb){
+  const set = new Set();
+  if (tb?.tier) set.add(tb.tier);
+  const m = String(tb?.label || '').match(/【([^】]+)】/);
+  if (m) (m[1].match(/[ABC]/g) || []).forEach(t => set.add(t));
+  return ['A','B','C'].filter(t => set.has(t));
+}
+
 function renderMealTiersHTML(meal, mapArea){
   return `<div class="tier-wrap">${meal.tiers.map(tb => {
-    const cls = tb.tier==='A' ? 'ta' : tb.tier==='B' ? 'tb' : 'tc';
-    const cleanLbl = String(tb.label || '').replace(/^【[ABC](?:\s*[\/／]\s*[ABC])?\s*級】\s*/,'').trim() || tb.label;
+    const tiers = mealBlockTiers(tb);
+    const stampsHtml = tiers.map(t => `<span class="tier-stamp t${t.toLowerCase()}">${esc(t)}</span>`).join('');
+    const cleanLbl = String(tb.label || '').replace(/^【[ABC](?:\s*[\/／]\s*[ABC]){0,2}\s*級】\s*/,'').trim() || tb.label;
     return `<div class="tier-block">
-      <div class="tier-head"><span class="tier-stamp ${cls}">${esc(tb.tier)}</span><span class="tier-lbl">${esc(cleanLbl)}</span></div>
+      <div class="tier-head"><span class="tier-stamps">${stampsHtml}</span><span class="tier-lbl">${esc(cleanLbl)}</span></div>
       <ul class="meal-list">${tb.list.map(r => {
         const parts = splitMealPlaces(r.name);
         const btnsHtml = parts.map(part =>
@@ -794,21 +803,22 @@ function showToast(msg, opts){
   const el = $('#toast');
   if (!el) return;
   clearTimeout(toastTimer);
+  const dismiss = () => { clearTimeout(toastTimer); el.classList.remove('show'); };
+  el.onclick = ev => { if (!ev.target.closest('#toastActBtn')) dismiss(); };
   if (opts && opts.actionLabel && typeof opts.onAction === 'function') {
     el.classList.add('has-action');
     el.innerHTML = `<span class="toast-msg">${esc(msg)}</span><button type="button" class="toast-act" id="toastActBtn">${esc(opts.actionLabel)}</button>`;
     $('#toastActBtn')?.addEventListener('click', () => {
-      clearTimeout(toastTimer);
-      el.classList.remove('show');
+      dismiss();
       opts.onAction();
     }, { once: true });
     el.classList.add('show');
-    toastTimer = setTimeout(() => el.classList.remove('show'), opts.duration || 5000);
+    toastTimer = setTimeout(dismiss, opts.duration || 5000);
   } else {
     el.classList.remove('has-action');
     el.textContent = msg;
     el.classList.add('show');
-    toastTimer = setTimeout(() => el.classList.remove('show'), (opts && opts.duration) || 2200);
+    toastTimer = setTimeout(dismiss, (opts && opts.duration) || 1600);
   }
 }
 
@@ -982,30 +992,41 @@ const syncModalCalc = src => {
 $('#mRateInp').addEventListener('input', () => syncModalCalc('jpy'));
 $('#mJpyInp').addEventListener('input', () => syncModalCalc('jpy'));
 /* ===== DEMO：即時匯率（open.er-api.com，免金鑰；失敗時沿用上次／手動匯率） ===== */
-function showRateNote(msg){
+function formatRateDate(raw){
+  if (!raw) return '';
+  if (/^\d{4}\/\d{2}\/\d{2}$/.test(String(raw))) return String(raw);
+  const dt = new Date(raw);
+  if (isNaN(dt.getTime())) return String(raw);
+  return `${dt.getFullYear()}/${String(dt.getMonth()+1).padStart(2,'0')}/${String(dt.getDate()).padStart(2,'0')}`;
+}
+function showRateNote(msg, iconKey){
   const el = $('#rateNote'); if (!el) return;
   const c = store.get('rate_live', null), manual = store.get('rate_manual', false);
-  if (msg){ el.textContent = msg; el.style.color = 'var(--muted)'; return; }
   el.style.color = 'var(--muted)';
-  el.textContent = manual ? '✏️ 目前使用手動匯率；按「即時匯率」可改回自動更新'
-    : c ? `🌐 即時中間價（${c.date} 更新）。實際換匯／刷卡通常再加 1–3% 手續費` : '尚未取得即時匯率，使用預設值';
+  if (msg){
+    el.innerHTML = iconKey ? `<span class="inline-ic">${uiIcon(iconKey)}<span>${esc(msg)}</span></span>` : esc(msg);
+    return;
+  }
+  el.innerHTML = manual
+    ? `<span class="inline-ic">${uiIcon('edit')}<span>目前使用手動匯率；按「即時匯率」可改回自動更新</span></span>`
+    : c ? `<span class="inline-ic">${uiIcon('cloud')}<span>即時中間價（${esc(formatRateDate(c.date))} 更新）。實際換匯／刷卡通常再加 1–3% 手續費</span></span>` : '尚未取得即時匯率，使用預設值';
 }
 async function fetchLiveRate(force){
   const btn = $('#expRefreshRate');
   if (force && !navigator.onLine) {
     const cur = store.get('rate', 0.215);
-    showRateNote('📴 目前離線，沿用上次匯率');
-    showToast(`📴 目前離線，沿用匯率 1 JPY = ${cur}`);
+    showRateNote('目前離線，沿用上次匯率', 'alert');
+    showToast(`目前離線，沿用匯率 1 JPY = ${cur}`);
     return;
   }
   if (btn && force) { btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); btn.disabled = true; }
   try{
-    showRateNote('⏳ 取得即時匯率中…');
+    showRateNote('取得即時匯率中…', 'refresh');
     const r = await fetch('https://open.er-api.com/v6/latest/JPY', {cache:'no-store'});
     const j = await r.json(); const v = j && j.rates && j.rates.TWD;
     if (!v) throw 0;
     const rate = Math.round(v*10000)/10000;
-    store.set('rate_live', {rate, ts: Date.now(), date: String(j.time_last_update_utc||'').slice(5,16) || new Date().toLocaleDateString()});
+    store.set('rate_live', {rate, ts: Date.now(), date: formatRateDate(j.time_last_update_utc || Date.now())});
     if (force || !store.get('rate_manual', false)){
       const prevRate = store.get('rate', 0.215);
       store.set('rate_manual', false); $('#mRateInp').value = rate; syncModalCalc('jpy');
@@ -1013,10 +1034,10 @@ async function fetchLiveRate(force){
       else if (rate !== prevRate) dirtyViews.add('expense');
     }
     showRateNote();
-    if (force) showToast(`✓ 已更新即時匯率：1 JPY = ${rate} TWD`);
+    if (force) showToast(`已更新即時匯率：1 JPY = ${rate} TWD`);
   }catch(e){
-    showRateNote('⚠️ 無法取得即時匯率，沿用上次設定的匯率');
-    if (force) showToast(`⚠️ 無法取得即時匯率，沿用 1 JPY = ${store.get('rate', 0.215)}`);
+    showRateNote('無法取得即時匯率，沿用上次設定的匯率', 'warn');
+    if (force) showToast(`無法取得即時匯率，沿用 1 JPY = ${store.get('rate', 0.215)}`);
   }finally{
     const curBtn = $('#expRefreshRate');
     if (curBtn) { curBtn.classList.remove('is-loading'); curBtn.removeAttribute('aria-busy'); curBtn.disabled = false; }
@@ -1159,7 +1180,7 @@ const GUIDE_MODALS = {
         <text x="90" y="91" font-size="11.5" fill="var(--svg-blue)" font-weight="900" text-anchor="middle">🚕 16:15 兩台計程車</text>
         <text x="90" y="107" font-size="10.5" fill="var(--svg-blue)" font-weight="700" text-anchor="middle">返川越站搭東武回池袋</text>
       </svg>
-      <div class="vg-note warn">💡 <b>交通主力與公車備案提醒：</b><br>
+      <div class="vg-note warn"><span class="inline-ic">${uiIcon('warn')}<b>交通主力與公車備案提醒：</b></span><br>
         1. 6 人去回程主力分搭 <b>2 台計程車</b>（車站↔冰川神社／熊野神社皆約 8–10 分），省時免等車。<br>
         2. 若改搭公車：認明「<b>東武バス（橙藍標誌）</b>」名 03 路線（東側 <b>T2 喜多院前</b>／W5 蓮馨寺），勿搭錯橘白色 Eagle Bus；西武「喜多院入口」在西側。
       </div>`
@@ -1182,7 +1203,7 @@ const GUIDE_MODALS = {
         ['Day 8', 'ENEOS セルフ富士河口湖SS（加油）', '0555-72-2071', '06:00–24:00（備用：セルフRESO 0555-72-0084）', 'ENEOS セルフ富士河口湖SS']
       ];
       return `
-        <div class="vg-note top">💡 車機選「<b>電話番号検索</b>」輸入電話最準；已訂 W3 雪胎（#99955308100），清晨過橋與山區仍留意黑冰。</div>
+        <div class="vg-note top"><span class="inline-ic">${uiIcon('alert')}<span>車機選「<b>電話番号検索</b>」輸入電話最準；已訂 W3 雪胎（#99955308100），清晨過橋與山區仍留意黑冰。</span></span></div>
         <div class="navi-grid">
           ${spots.map(([dy, name, tel, note, q]) => `<div class="navi-card">
             <div class="navi-card-top">
@@ -1398,6 +1419,7 @@ function openMapViewer(mapId, pageIdx = 0){
     mvState.dimmed = !mvState.dimmed;
     $('#mvDimBtn').setAttribute('aria-pressed', String(mvState.dimmed));
     stage.classList.toggle('is-dimmed', mvState.dimmed);
+    showToast(mvState.dimmed ? '已開啟地圖護眼降亮' : '已恢復地圖原亮度', { duration: 1600 });
   });
 
   stage.addEventListener('wheel', e => {
@@ -1654,6 +1676,14 @@ function renderMaps(){
     .filter(([k, , cnt]) => k === 'all' || cnt > 0)
     .map(([k, l]) => `<button type="button" data-mc="${k}" aria-pressed="${state.mapCat === k}">${l}</button>`).join('');
   $('#mapCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.mapCat = b.dataset.mc; renderMaps(); });
+  const mpCatEl = $('#mapCatFilters'), mpCatBtn = $('#toggleMpCatBtn');
+  if (mpCatEl) mpCatEl.hidden = !state.mpCatOpen;
+  if (mpCatBtn) {
+    mpCatBtn.setAttribute('aria-expanded', String(state.mpCatOpen));
+    mpCatBtn.classList.toggle('active', state.mapCat !== 'all' || state.mpCatOpen);
+    const sp = mpCatBtn.querySelector('span:not(.u-ic)');
+    if (sp) sp.textContent = state.mapCat === 'all' ? '分類' : state.mapCat;
+  }
 
   const filtered = dayBase.filter(m => {
     if (state.mapCat !== 'all' && m.cat !== state.mapCat) return false;
@@ -1673,13 +1703,12 @@ function renderMaps(){
 
   $('#mapsGrid').innerHTML = filtered.map(m => {
     const icKey = MAP_CAT_UI_ICONS[m.cat] || 'mapFold';
-    const pgLabel = m.pages.length > 1 ? `${m.pages.length} 頁` : '單頁';
     return `<article class="box map-card">
       <div class="map-thumb-wrap">
         <button type="button" class="map-thumb-btn" onclick="openMapViewer('${esc(m.id)}')" aria-label="開啟 ${esc(m.title)} 縮放檢視">
           <img src="${esc(m.thumb)}" data-thumb-src="${esc(m.thumb)}" alt="${esc(m.title)}" loading="lazy">
           <span class="map-offline-badge" data-map-offline="${esc(m.id)}" hidden>✓ 已離線</span>
-          <span class="map-page-badge">${pgLabel}</span>
+          ${m.pages.length > 1 ? `<span class="map-page-badge">${m.pages.length} 頁</span>` : ''}
         </button>
         <div class="map-thumb-fallback" hidden>
           ${uiIcon('map')}
@@ -1692,9 +1721,8 @@ function renderMaps(){
         </div>
       </div>
       <div class="map-card-body">
-        <div class="map-card-badges">
-          <span class="pill area">${esc(m.dayLabel)}</span>
-          <span class="pill">${uiIcon(icKey)}<span>${esc(m.cat)}</span></span>
+        <div class="map-card-top">
+          <span class="map-meta-lbl">${uiIcon(icKey)}<span>${esc(m.dayLabel)} · ${esc(m.cat)}</span></span>
           ${m.tier === 1 ? '<span class="pill map-tier1">現場必備</span>' : ''}
         </div>
         <h3>${esc(m.title)}</h3>
@@ -1768,6 +1796,14 @@ function renderMaps(){
 }
 
 $('#mapOfflineBtn')?.addEventListener('click', downloadAllMapsOffline);
+$('#toggleMpCatBtn')?.addEventListener('click', () => {
+  const row = $('#mapCatFilters'), btn = $('#toggleMpCatBtn');
+  state.mpCatOpen = !state.mpCatOpen;
+  if (row) row.hidden = !state.mpCatOpen;
+  btn?.setAttribute('aria-expanded', String(state.mpCatOpen));
+  btn?.classList.toggle('active', state.mpCatOpen || state.mapCat !== 'all');
+  requestAnimationFrame(() => syncHScrollFades($('#v-maps')));
+});
 $('#toggleMqBtn')?.addEventListener('click', () => {
   const wrap = $('#mqWrap'), btn = $('#toggleMqBtn'), inp = $('#mq');
   if (!wrap) return;
@@ -1886,6 +1922,7 @@ bindModal('#searchModal', '#closeSearchBtn');
 const state = {
   day: 0, filter: 'all',
   dayFiltersOpen: false, prepDrawerOpen: false,
+  bkCatOpen: false, ttCatOpen: false, fdTierOpen: false, mpCatOpen: false,
   foodDay: '0', foodTier: 'all',
   bookingStatus: 'all', bookingCat: 'all', bookingDay: 'all',
   transitCat: 'all', transitDay: '1',
@@ -1903,9 +1940,8 @@ function buildPicker(){
   $('#daypicker').innerHTML = DAYS.map((d,i) => {
     const reg = DAY_REGIONS[i] || 'TYO';
     return `<button type="button" class="daychip" role="tab" aria-controls="timeline" data-i="${i}" data-reg="${reg}" aria-selected="${i===state.day}" aria-label="Day ${i+1} ${fmtDate(d)} ${d.title}">
-      ${i===ti ? '<span class="todaydot">今天</span>' : ''}
       <span class="dn">D${String(i+1).padStart(2,'0')}${d.tag ? `<span class="lny-seal">${esc(d.tag)}</span>` : ''}</span>
-      <span class="dd">${+d.date.slice(5,7)}/${+d.date.slice(8,10)}(${esc(d.wd)})</span>
+      <span class="dd"><span>${+d.date.slice(5,7)}/${+d.date.slice(8,10)}(${esc(d.wd)})</span>${i===ti ? '<span class="todaydot">今天</span>' : ''}</span>
     </button>`;
   }).join('');
   $('#daypicker').querySelectorAll('.daychip').forEach(b => b.addEventListener('click', () => selectDay(+b.dataset.i)));
@@ -2124,10 +2160,9 @@ function renderDay(){
   const showPlaceTip = !store.get('place_tip_seen', false);
   const hasBanner = !!$('#banner')?.childElementCount;
   const placeTipHtml = `<div class="place-tip">
-    <span class="place-tip-txt">${uiIcon('alert')}<span>點底線地名看<b>日文、發音與地圖</b></span></span>
+    <span class="place-tip-txt">${uiIcon('alert')}<span>點底線地名看<b>日文與地圖</b></span></span>
     <button type="button" id="dismissPlaceTipBtn">知道了</button>
   </div>`;
-  if (tipBar) tipBar.innerHTML = (showPlaceTip && !hasBanner) ? placeTipHtml : '';
 
   // 今日地圖與圖表快捷列（手機預設隱藏於看板「地圖 N」按鈕後方，點擊展開）
   const dayMapsBar = $('#dayMapsBar');
@@ -2193,7 +2228,8 @@ function renderDay(){
 
   let nextIdx = -1;
   if (isToday) nextIdx = d.parsed.findIndex((x,i) => x.start !== null && i !== nowIdx && x.start > nowMin && i > nowIdx);
-  const evHtmlItems = list.map(({p,i}) => {
+  let firstActivePlaceIdx = -1;
+  const evHtmlItems = list.map(({p,i}, listIdx) => {
     const past = isToday && p.start !== null && i !== nowIdx && (nowIdx >= 0 ? i < nowIdx : p.start <= nowMin);
     const isNext = isToday && i === nextIdx;
     const evKey = `d${d.idx}-i${i}`;
@@ -2307,11 +2343,13 @@ function renderDay(){
 
     const stateTag = i===nowIdx ? '<span class="nowtag">現在進行</span>' : isNext ? '<span class="nexttag">下一站</span>' : '';
     const pastBtn = past ? `<button type="button" class="past-collapse-btn" data-toggle-past="${evKey}" aria-label="收合已過行程">收合</button>` : '';
+    const renderedTxt = renderText(p.text, d);
+    if (firstActivePlaceIdx === -1 && renderedTxt.includes('class="place"')) firstActivePlaceIdx = listIdx;
     return `<li class="ev ${p.type} ${i===nowIdx?'now':''} ${past?'past':''} ${isNext?'next':''}" id="ev-${evKey}">
       <span class="dot" aria-hidden="true"></span>
       <div class="card">
         <div class="time">${esc(p.time.replace(/-/g, '–'))}<span class="cat">${TYPES[p.type].label}</span>${stateTag}${pastBtn}</div>
-        <div class="txt">${renderText(p.text, d)}</div>
+        <div class="txt">${renderedTxt}</div>
         ${tipsHtml(p)}
         ${pillsHtml}
         ${matchedMeal ? `<details class="meal-drawer">
@@ -2320,8 +2358,9 @@ function renderDay(){
         </details>` : ''}
       </div></li>`;
   });
-  if (showPlaceTip && hasBanner && evHtmlItems.length > 0) {
-    evHtmlItems.splice(Math.min(2, evHtmlItems.length), 0, `<li class="place-tip-li">${placeTipHtml}</li>`);
+  if (tipBar) tipBar.innerHTML = (showPlaceTip && !hasBanner && firstActivePlaceIdx >= 0) ? placeTipHtml : '';
+  if (showPlaceTip && hasBanner && firstActivePlaceIdx >= 0) {
+    evHtmlItems.splice(firstActivePlaceIdx, 0, `<li class="place-tip-li">${placeTipHtml}</li>`);
   }
   $('#timeline').innerHTML = evHtmlItems.join('') || '<li class="exp-empty">此類別今天沒有項目</li>';
   $('#dismissPlaceTipBtn')?.addEventListener('click', () => {
@@ -2349,8 +2388,8 @@ function renderDay(){
   });
 
   $('#daynavBottom').innerHTML = `
-    <button type="button" id="prevDay" ${state.day===0?'disabled':''} aria-label="前一天">◀ 前一天</button>
-    <button type="button" id="nextDay" ${state.day===DAYS.length-1?'disabled':''} aria-label="後一天">後一天 ▶</button>`;
+    <button type="button" id="prevDay" ${state.day===0?'disabled':''} aria-label="前一天"><span class="u-ic chev-left" aria-hidden="true">${UI_ICONS.chevRight}</span><span>前一天</span></button>
+    <button type="button" id="nextDay" ${state.day===DAYS.length-1?'disabled':''} aria-label="後一天"><span>後一天</span><span class="u-ic" aria-hidden="true">${UI_ICONS.chevRight}</span></button>`;
   $('#prevDay').onclick = () => { selectDay(state.day-1); window.scrollTo({top:0,behavior:'smooth'}); };
   $('#nextDay').onclick = () => { selectDay(state.day+1); window.scrollTo({top:0,behavior:'smooth'}); };
 
@@ -2674,6 +2713,7 @@ function renderBookings(){
           <div class="bk-hero-sub"><span>待訂 ${openWaitCnt} · 即將 ${upcomingCnt}${skippedCnt ? ` · 免訂 ${skippedCnt}` : ''} · 點開卡片查看日本時間與備忘錄</span>${cloudSync.pillHtml()}</div>
         </div>
         <div class="bk-hero-actions">
+          <button type="button" class="hero-pill-btn ${state.bkCatOpen || state.bookingCat !== 'all' ? 'active' : ''}" id="toggleBkCatBtn" aria-expanded="${state.bkCatOpen}" aria-controls="bookingCatFilters">${uiIcon('filter')}<span>${esc(state.bookingCat === 'all' ? '分類' : state.bookingCat)}</span></button>
           <button type="button" class="hero-pill-btn ${bqActive ? 'active' : ''}" id="toggleBqBtn" aria-expanded="${bqOpen}" aria-controls="bqWrap">${uiIcon('search')}<span>搜本頁</span></button>
           <button type="button" class="hero-pill-btn" id="exportIcsBtn">${uiIcon('download')}<span>匯出 .ics</span></button>
         </div>
@@ -2683,6 +2723,14 @@ function renderBookings(){
 
   const bkSyncPill = $('#bookingDash .sync-pill');
   bkSyncPill?.addEventListener('click', () => handleSyncPillClick(bkSyncPill));
+  $('#toggleBkCatBtn').onclick = () => {
+    const row = $('#bookingCatFilters'), btn = $('#toggleBkCatBtn');
+    state.bkCatOpen = !state.bkCatOpen;
+    if (row) row.hidden = !state.bkCatOpen;
+    btn?.setAttribute('aria-expanded', String(state.bkCatOpen));
+    btn?.classList.toggle('active', state.bkCatOpen || state.bookingCat !== 'all');
+    requestAnimationFrame(() => syncHScrollFades($('#v-booking')));
+  };
   $('#exportIcsBtn').onclick = downloadAllBookingICS;
   $('#toggleBqBtn').onclick = () => {
     const wrap = $('#bqWrap'), inp = $('#bq'), btn = $('#toggleBqBtn');
@@ -2729,14 +2777,24 @@ function renderBookings(){
   if (state.bookingCat !== 'all' && !(bkCatCounts[state.bookingCat] > 0)) state.bookingCat = 'all';
 
   const cats = ['all', '鐵道車票', '高速巴士', '交通／租車', '交通／包車', '景點門票', '餐飲預約'];
-  $('#bookingCatFilters').innerHTML = cats
-    .filter(c => c === 'all' || (bkCatCounts[c] || 0) > 0)
-    .map(c => {
-      const cnt = c === 'all' ? statusBase.length : (bkCatCounts[c] || 0);
-      const lbl = c === 'all' ? `全部類別 (${cnt})` : `${c} (${cnt})`;
-      return `<button type="button" data-bc="${c}" aria-pressed="${state.bookingCat===c}">${esc(lbl)}</button>`;
-    }).join('');
-  $('#bookingCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingCat = b.dataset.bc; renderBookings(); });
+  const bkCatEl = $('#bookingCatFilters'), bkCatBtn = $('#toggleBkCatBtn');
+  if (bkCatEl) {
+    bkCatEl.hidden = !state.bkCatOpen;
+    bkCatEl.innerHTML = cats
+      .filter(c => c === 'all' || (bkCatCounts[c] || 0) > 0)
+      .map(c => {
+        const cnt = c === 'all' ? statusBase.length : (bkCatCounts[c] || 0);
+        const lbl = c === 'all' ? `全部類別 (${cnt})` : `${c} (${cnt})`;
+        return `<button type="button" data-bc="${c}" aria-pressed="${state.bookingCat===c}">${esc(lbl)}</button>`;
+      }).join('');
+    bkCatEl.querySelectorAll('button').forEach(b => b.onclick = () => { state.bookingCat = b.dataset.bc; renderBookings(); });
+  }
+  if (bkCatBtn) {
+    bkCatBtn.setAttribute('aria-expanded', String(state.bkCatOpen));
+    bkCatBtn.classList.toggle('active', state.bkCatOpen || state.bookingCat !== 'all');
+    const lblSpan = bkCatBtn.querySelector('span:not(.u-ic)');
+    if (lblSpan) lblSpan.textContent = state.bookingCat === 'all' ? '分類' : state.bookingCat;
+  }
 
   const bkRank = st => (st.isSkipped ? 3 : st.isDone ? 2 : st.isOpen ? 0 : 1);
   const filtered = statusBase.filter(b => {
@@ -2952,6 +3010,19 @@ function buildQuickScheduleTable(dayFilter = state.transitDay){
     return;
   }
 
+  function formatQuickLines(str){
+    const s = String(str || '').trim();
+    if (!s || s === '—') return esc(s);
+    const icMap = { '✈':'plane', '🚆':'transit', '🚅':'transit', '🚃':'transit', '🚌':'bus', '🚐':'bus', '🚕':'taxi', '🚗':'car' };
+    return s.split('\n').map(line => {
+      const t = line.trim();
+      const m = t.match(/^(\u2708\uFE0F?|🚆|🚅|🚃|🚌|🚐|🚕|🚗)\s*(.+)$/);
+      if (!m) return `<span class="qt-line"><span>${esc(t)}</span></span>`;
+      const key = icMap[m[1].replace(/\uFE0F/g, '')] || 'transit';
+      return `<span class="qt-line">${uiIcon(key)}<span>${esc(m[2])}</span></span>`;
+    }).join('');
+  }
+
   wrap.innerHTML = `
     <table class="quick-tt-table">
       <thead>
@@ -2961,8 +3032,8 @@ function buildQuickScheduleTable(dayFilter = state.transitDay){
         ${rows.map(s => `<tr>
           <td class="quick-tt-day">${esc(s.day)}</td>
           <td class="quick-tt-route">${esc(s.route)}</td>
-          <td class="quick-tt-pre">${esc(s.main)}</td>
-          <td class="quick-tt-backup">${esc(s.backup)}</td>
+          <td class="quick-tt-pre">${formatQuickLines(s.main)}</td>
+          <td class="quick-tt-backup">${formatQuickLines(s.backup)}</td>
           <td>${esc(s.note)}</td>
         </tr>`).join('')}
       </tbody>
@@ -2970,8 +3041,8 @@ function buildQuickScheduleTable(dayFilter = state.transitDay){
     <div class="quick-tt-cards">
       ${rows.map(s => `<div class="quick-tt-card">
         <div class="quick-tt-card-hd"><b>${esc(s.day)}</b><span class="quick-tt-card-route">${esc(s.route)}</span></div>
-        <div class="quick-tt-card-main">${esc(s.main)}</div>
-        ${s.backup && s.backup !== '—' ? `<div class="quick-tt-card-sub">備案：${esc(s.backup)}</div>` : ''}
+        <div class="quick-tt-card-main">${formatQuickLines(s.main)}</div>
+        ${s.backup && s.backup !== '—' ? `<div class="quick-tt-card-sub">備案：${formatQuickLines(s.backup)}</div>` : ''}
         ${s.note ? `<div class="quick-tt-card-sub">備註：${esc(s.note)}</div>` : ''}
       </div>`).join('')}
     </div>`;
@@ -2981,7 +3052,7 @@ $('#toggleQuickTtBtn').onclick = () => {
   if (!el || !btn) return;
   const opening = el.hidden;
   el.hidden = !opening;
-  btn.textContent = opening ? '收合 ▲' : '展開 ▼';
+  btn.innerHTML = `<span>${opening ? '收合' : '展開'}</span><span class="u-ic toggle-chev" aria-hidden="true">${UI_ICONS.chevDown}</span>`;
   btn.setAttribute('aria-expanded', String(opening));
   btn.classList.toggle('active', opening);
 };
@@ -3019,10 +3090,22 @@ function renderTimetables(){
     ['all', `<span>全部 (${dayBase.length})</span>`, dayBase.length],
     ...Object.keys(TT_CAT_ICONS).map(c => [c, `${uiIcon(TT_CAT_ICONS[c])}<span>${esc(c)} (${catCounts[c]||0})</span>`, catCounts[c]||0])
   ];
-  $('#transitCatFilters').innerHTML = catOpts
-    .filter(([k, , cnt]) => k === 'all' || cnt > 0)
-    .map(([k,l]) => `<button type="button" data-tc="${k}" aria-pressed="${state.transitCat===k}">${l}</button>`).join('');
-  $('#transitCatFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.transitCat = b.dataset.tc; renderTimetables(); });
+  const ttCatActive = !!(state.ttCatOpen || state.transitCat !== 'all');
+  const ttCatEl = $('#transitCatFilters');
+  if (ttCatEl) {
+    ttCatEl.hidden = !state.ttCatOpen;
+    ttCatEl.innerHTML = catOpts
+      .filter(([k, , cnt]) => k === 'all' || cnt > 0)
+      .map(([k,l]) => `<button type="button" data-tc="${k}" aria-pressed="${state.transitCat===k}">${l}</button>`).join('');
+    ttCatEl.querySelectorAll('button').forEach(b => b.onclick = () => { state.transitCat = b.dataset.tc; renderTimetables(); });
+  }
+  const ttCatBtn = $('#toggleTtCatBtn');
+  if (ttCatBtn) {
+    ttCatBtn.setAttribute('aria-expanded', String(state.ttCatOpen));
+    ttCatBtn.classList.toggle('active', ttCatActive);
+    const lblSpan = ttCatBtn.querySelector('span:not(.u-ic)');
+    if (lblSpan) lblSpan.textContent = state.transitCat === 'all' ? '分類' : state.transitCat;
+  }
 
   const dayOpts = [['all','全部'], ...DAYS.map((d,i) => [String(i+1), dayChipLabel(d, i)])];
   $('#transitDayFilters').innerHTML = dayOpts.map(([k,l]) => `<button type="button" data-td="${k}" aria-pressed="${state.transitDay===k}">${esc(l)}</button>`).join('');
@@ -3048,18 +3131,15 @@ function renderTimetables(){
 
     return `<div class="box tt-card" id="tt-card-${t.id}">
       <div class="tt-card-top">
-        <div class="tt-card-badges">
-          <span class="pill area">${uiIcon(ic)}<span>${esc(t.cat)}</span></span>
-          ${isPdf ? `<span class="pill urgent">${uiIcon('download')}<span>PDF 時刻表</span></span>` : ''}
-        </div>
-        <span class="pill">${uiIcon('calendar')}<span>${esc(t.dayLabel)}</span></span>
+        <span class="tt-meta-lbl">${uiIcon(ic)}<span>${esc(t.cat)} · ${esc(t.dayLabel)}</span></span>
+        ${isPdf ? `<span class="pill urgent">${uiIcon('download')}<span>PDF 時刻表</span></span>` : ''}
       </div>
 
       <h3>${esc(t.title)}</h3>
       <div class="tt-note">${esc(t.note)}</div>
 
       <div class="tt-card-foot">
-        <a class="btn primary btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>時刻表／官網 ↗</span></a>
+        <a class="btn btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">${uiIcon('external')}<span>時刻表／官網 ↗</span></a>
         <div class="tt-card-links">
           ${linkedMaps.slice(0, 2).map(m => `<button type="button" class="chip-btn" onclick="openMapViewer('${esc(m.id)}')">${uiIcon('map')}<span>${esc(mapShortTitle(m))}</span></button>`).join('')}
           ${t.days.map(dNum => `<button type="button" class="chip-btn" onclick="go('day');selectDay(${dNum-1})">Day ${dNum} →</button>`).join('')}
@@ -3145,13 +3225,6 @@ function renderFood(){
   $('#foodDayFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.foodDay = b.dataset.fd; renderFood(); });
   scrollActiveFilter('#foodDayFilters');
 
-  const mealBlockTiers = tb => {
-    const set = new Set();
-    if (tb?.tier) set.add(tb.tier);
-    const m = String(tb?.label || '').match(/【([^】]+)】/);
-    if (m) (m[1].match(/[ABC]/g) || []).forEach(t => set.add(t));
-    return set;
-  };
   const totalMealsAll = DAYS.reduce((acc, d) => acc + (d.meals ? d.meals.length : 0), 0);
   const tierCounts = { all: 0, A: 0, B: 0, C: 0, tablet: 0 };
   DAYS.forEach((d,i) => {
@@ -3163,9 +3236,9 @@ function renderFood(){
           const hay = (r.name + ' ' + r.note + ' ' + m.slot + ' ' + tb.label).toLowerCase();
           if (q && !hay.includes(q)) return;
           tierCounts.all++;
-          if (blockTiers.has('A')) tierCounts.A++;
-          if (blockTiers.has('B')) tierCounts.B++;
-          if (blockTiers.has('C')) tierCounts.C++;
+          if (blockTiers.includes('A')) tierCounts.A++;
+          if (blockTiers.includes('B')) tierCounts.B++;
+          if (blockTiers.includes('C')) tierCounts.C++;
           if (/(中文|繁中|中英|三語|平板|多語|觸控|售票機)/.test(hay)) tierCounts.tablet++;
         });
       });
@@ -3180,10 +3253,23 @@ function renderFood(){
     ['C', `C 級快餐 (${tierCounts.C})`, tierCounts.C],
     ['tablet', `${uiIcon('tablet')}<span>中文點餐 (${tierCounts.tablet})</span>`, tierCounts.tablet]
   ];
-  $('#foodTierFilters').innerHTML = tierOpts
-    .filter(([k, , cnt]) => k === 'all' || cnt > 0)
-    .map(([k,l]) => `<button type="button" data-ft="${k}" aria-pressed="${state.foodTier===k}">${l}</button>`).join('');
-  $('#foodTierFilters').querySelectorAll('button').forEach(b => b.onclick = () => { state.foodTier = b.dataset.ft; renderFood(); });
+  const fdTierActive = !!(state.fdTierOpen || state.foodTier !== 'all');
+  const fdTierEl = $('#foodTierFilters');
+  if (fdTierEl) {
+    fdTierEl.hidden = !state.fdTierOpen;
+    fdTierEl.innerHTML = tierOpts
+      .filter(([k, , cnt]) => k === 'all' || cnt > 0)
+      .map(([k,l]) => `<button type="button" data-ft="${k}" aria-pressed="${state.foodTier===k}">${l}</button>`).join('');
+    fdTierEl.querySelectorAll('button').forEach(b => b.onclick = () => { state.foodTier = b.dataset.ft; renderFood(); });
+  }
+  const fdTierBtn = $('#toggleFdTierBtn');
+  if (fdTierBtn) {
+    fdTierBtn.setAttribute('aria-expanded', String(state.fdTierOpen));
+    fdTierBtn.classList.toggle('active', fdTierActive);
+    const fdTierLbl = { A: 'A 級名店', B: 'B 級連鎖', C: 'C 級快餐', tablet: '中文點餐' }[state.foodTier] || '分級';
+    const lblSpan = fdTierBtn.querySelector('span:not(.u-ic)');
+    if (lblSpan) lblSpan.textContent = fdTierLbl;
+  }
 
   const cards = [];
   DAYS.forEach((d,i) => {
@@ -3191,7 +3277,7 @@ function renderFood(){
     (d.meals || []).forEach(m => {
       const filteredTiers = m.tiers.map(tb => {
         const blockTiers = mealBlockTiers(tb);
-        if ((state.foodTier === 'A' || state.foodTier === 'B' || state.foodTier === 'C') && !blockTiers.has(state.foodTier)) return null;
+        if ((state.foodTier === 'A' || state.foodTier === 'B' || state.foodTier === 'C') && !blockTiers.includes(state.foodTier)) return null;
         const list = tb.list.filter(r => {
           const hay = (r.name + ' ' + r.note + ' ' + m.slot + ' ' + tb.label).toLowerCase();
           if (state.foodTier === 'tablet' && !/(中文|繁中|中英|三語|平板|多語|觸控|售票機)/.test(hay)) return false;
@@ -3339,7 +3425,7 @@ function renderHotels(){
       </div>
       <div class="hotelname">${esc(h.name)}</div>
       <div class="hotel-meta">
-        ${h.address ? `<div class="hotel-meta-row"><span class="card-hd-ic">${uiIcon('map')}<span>${esc(h.address)}</span></span><button type="button" class="hotel-copy" data-copy="${esc(h.address)}" title="複製地址">${uiIcon('copy')}<span>複製</span></button></div>` : ''}
+        ${h.address ? `<div class="hotel-meta-row"><span class="card-hd-ic">${uiIcon('map')}<span>${esc(h.address).replace(/\d+(?:-\d+)+/g, m => `<span class="nowrap-num">${m}</span>`)}</span></span><button type="button" class="hotel-copy" data-copy="${esc(h.address)}" title="複製地址">${uiIcon('copy')}<span>複製</span></button></div>` : ''}
         ${h.tel ? `<div class="hotel-meta-row"><a class="card-hd-ic" href="tel:${esc(h.tel.replace(/[^+\d]/g,''))}">${uiIcon('phone')}<span>${esc(h.tel)}</span></a></div>` : ''}
       </div>
       <div class="hotel-note">${esc(h.note)}</div>
@@ -4038,10 +4124,10 @@ function renderInfo(){
       <a class="sos-pill" href="tel:119"><span>${uiIcon('alert')}<span>救護／消防</span></span><b>119</b></a>
       <a class="sos-pill wide" href="tel:+81-3-3280-7811"><span>${uiIcon('phone')}<span>駐日代表處緊急電話</span></span><b>03-3280-7811</b></a>
     </div>
-    <ul class="info-links">
-      <li><a href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">Visit Japan Web（入境手續官網）↗</a></li>
-      <li><a href="https://docs.google.com/spreadsheets/d/1vtYwFh8HCuyi-NK5nKBQ1AQyYui49a9xOxsQALGGbRw/edit" target="_blank" rel="noopener">原始行程表（Google 試算表）↗</a></li>
-    </ul>
+    <div class="info-links">
+      <a class="btn btn-sm" href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">${uiIcon('external')}<span>Visit Japan Web（入境手續官網）↗</span></a>
+      <a class="btn btn-sm" href="https://docs.google.com/spreadsheets/d/1vtYwFh8HCuyi-NK5nKBQ1AQyYui49a9xOxsQALGGbRw/edit" target="_blank" rel="noopener">${uiIcon('external')}<span>原始行程表（Google 試算表）↗</span></a>
+    </div>
     <div class="info-btn-row">
       <button type="button" class="btn btn-sm" id="printTripBtn">${uiIcon('print')}<span>列印行程表</span></button>
       <button type="button" class="btn btn-sm" id="shareAppBtn">${uiIcon('share')}<span>分享給家人</span></button>
@@ -4095,8 +4181,8 @@ function renderInfo(){
 
   <div class="box"><h3><span class="card-hd-ic">${uiIcon('settings')}</span><span>顯示設定 ＆ 離線狀態</span></h3>
     <div class="seg-ctrl" id="themeSeg" role="group" aria-label="色彩主題">
-      <button type="button" data-theme="light" aria-pressed="${!isDark}">${uiIcon('sun')}<span>淺色模式</span></button>
-      <button type="button" data-theme="dark" aria-pressed="${isDark}">${uiIcon('moon')}<span>深色模式</span></button>
+      <button type="button" data-theme="light" aria-pressed="${!isDark}">${uiIcon('sun')}<span>冬雪淺色</span></button>
+      <button type="button" data-theme="dark" aria-pressed="${isDark}">${uiIcon('moon')}<span>冬花火深色</span></button>
     </div>
     <div class="font-seg" id="fontSeg" role="group" aria-label="字級大小">
       ${FS_LBL.map((lbl, idx) => `<button type="button" data-fs-idx="${idx}" aria-pressed="${curFs === idx}">${lbl}</button>`).join('')}
@@ -5027,7 +5113,7 @@ function renderExp(){
           <div class="exp-card-hd">
             <h3 class="card-hd-ic">${uiIcon('check')}<span>智慧結算（最少轉帳）</span></h3>
             <div class="exp-hd-acts">
-              ${allSettled ? '<span class="pill done">🎉 全員已結清</span>' : ''}
+              ${allSettled ? `<span class="pill done">${uiIcon('check')}<span>全員已結清</span></span>` : ''}
               <button type="button" class="exp-ghost-btn" id="expCopy"${!list.length ? ' hidden' : ''}>${uiIcon('copy')}<span>複製結算</span></button>
             </div>
           </div>
@@ -5038,7 +5124,7 @@ function renderExp(){
               <span class="exp-tx-who"><b>${esc(t.from)}</b> → <b>${esc(t.to)}</b></span>
               <span class="exp-tx-amt"><b>${fTwdVal(t.twd)}</b></span>
             </label>`;
-          }).join('')}</div><div class="exp-settle-note">新增帳目或匯率變動時，將自動重算應轉金額。</div>` : '<div class="wxnote">目前帳目已平衡，不需要互相轉帳。</div>'}
+          }).join('')}</div><div class="exp-settle-note">新增帳目或匯率變動時，將自動重算應轉金額。</div>` : (list.length ? '<div class="wxnote">目前帳目已平衡，不需要互相轉帳。</div>' : '<div class="wxnote">新增第一筆花費後，將自動計算最少轉帳方式。</div>')}
         </div>
 
         <div class="box exp-card">
@@ -5278,15 +5364,15 @@ function renderExp(){
           </ul>
         </div>`;
       }).join('') : `<div class="exp-empty">
-        <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點上方「+ 記一筆」即可開始自動分帳。'}</div>
+        <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點下方按鈕即可開始自動分帳。'}</div>
         ${!list.length ? `<div class="exp-empty-acts">
-          <button type="button" class="btn btn-sm" id="expEmptyImportBtn">${uiIcon('upload')}<span>匯入 CSV</span></button>
+          <button type="button" class="btn primary btn-sm" id="expEmptyAddBtn">+ 記第一筆</button>
         </div>` : ''}
       </div>`}
-      ${sortedGroupKeys.length && list.length <= 3 ? `<div class="exp-hint-tip">💡 點擊任一筆明細即可複製、編輯或刪除</div>` : ''}
+      ${sortedGroupKeys.length && list.length <= 3 ? `<div class="exp-hint-tip">${uiIcon('alert')} 點擊任一筆明細即可複製、編輯或刪除</div>` : ''}
     `;
 
-    dyn.querySelector('#expEmptyImportBtn')?.addEventListener('click', () => $('#expCsvFile')?.click());
+    dyn.querySelector('#expEmptyAddBtn')?.addEventListener('click', () => openExpModal(null));
     dyn.querySelector('#expClearMember')?.addEventListener('click', () => {
       expState.member = 'all';
       el.querySelectorAll('.exp-bal-row.is-selected').forEach(r => r.classList.remove('is-selected'));
@@ -5647,7 +5733,56 @@ $('#calcToExpBtn')?.addEventListener('click', () => {
   });
 });
 
+$('#toggleTtCatBtn')?.addEventListener('click', () => {
+  const row = $('#transitCatFilters'), btn = $('#toggleTtCatBtn');
+  state.ttCatOpen = !state.ttCatOpen;
+  if (row) row.hidden = !state.ttCatOpen;
+  btn?.setAttribute('aria-expanded', String(state.ttCatOpen));
+  btn?.classList.toggle('active', state.ttCatOpen || state.transitCat !== 'all');
+  requestAnimationFrame(() => syncHScrollFades($('#v-transit')));
+});
+
+$('#toggleFdTierBtn')?.addEventListener('click', () => {
+  const row = $('#foodTierFilters'), btn = $('#toggleFdTierBtn');
+  state.fdTierOpen = !state.fdTierOpen;
+  if (row) row.hidden = !state.fdTierOpen;
+  btn?.setAttribute('aria-expanded', String(state.fdTierOpen));
+  btn?.classList.toggle('active', state.fdTierOpen || state.foodTier !== 'all');
+  requestAnimationFrame(() => syncHScrollFades($('#v-food')));
+});
+
+function syncSearchClearButtons(){
+  document.querySelectorAll('.searchbox').forEach(box => {
+    const inp = box.querySelector('input');
+    const btn = box.querySelector('.search-clear-btn');
+    if (inp && btn) btn.hidden = !inp.value;
+  });
+}
+
+function enhanceSearchBoxes(){
+  document.querySelectorAll('.searchbox').forEach(box => {
+    const inp = box.querySelector('input');
+    if (!inp || box.querySelector('.search-clear-btn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'search-clear-btn';
+    btn.setAttribute('aria-label', '清除搜尋');
+    btn.hidden = !inp.value;
+    btn.innerHTML = uiIcon('close');
+    btn.addEventListener('click', () => {
+      inp.value = '';
+      btn.hidden = true;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.focus();
+    });
+    inp.addEventListener('input', () => { btn.hidden = !inp.value; });
+    box.appendChild(btn);
+  });
+  document.addEventListener('click', () => queueMicrotask(syncSearchClearButtons));
+}
+
 buildNav();
+enhanceSearchBoxes();
 updateNetUI();
 const ti = todayIdx();
 state.day = ti >= 0 ? ti : store.get('day', 0);
