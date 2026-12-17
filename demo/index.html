@@ -17,7 +17,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="../icon.svg">
-<link rel="stylesheet" href="style.css?v=77c">
+<link rel="stylesheet" href="style.css?v=77d">
 </head>
 <body>
 <a class="skip-link" href="#main">跳至主要內容</a>
@@ -76,7 +76,7 @@
     <div id="bookingDash"></div>
     <div class="searchbox" id="bqWrap" hidden>
       <label class="sr-only" for="bq">搜尋訂票與預訂項目</label>
-      <input id="bq" type="search" placeholder="搜尋預訂項目、日期、注意事項…（例：晴空塔、新幹線、12/01）" autocomplete="off">
+      <input id="bq" name="bq" type="search" placeholder="搜尋預訂項目、日期、注意事項…（例：晴空塔、新幹線、12/01）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="bookingStatusFilters" role="group" aria-label="依預訂狀態篩選"></div>
     <div class="filters hscroll" id="bookingCatFilters" role="group" aria-label="依類別篩選" hidden></div>
@@ -105,7 +105,7 @@
     </div>
     <div class="searchbox" id="tqWrap" hidden>
       <label class="sr-only" for="tq">搜尋交通時刻表與連結</label>
-      <input id="tq" type="search" placeholder="搜尋路線、車站、車次、編號…（例：Skyliner、江之電、#24）" autocomplete="off">
+      <input id="tq" name="tq" type="search" placeholder="搜尋路線、車站、車次、編號…（例：Skyliner、江之電、#24）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="transitDayFilters" role="group" aria-label="依行程日篩選"></div>
     <div class="filters hscroll" id="transitCatFilters" role="group" aria-label="依交通分類篩選" hidden></div>
@@ -136,7 +136,7 @@
     </div>
     <div class="searchbox" id="fqWrap" hidden>
       <label class="sr-only" for="fq">搜尋餐廳</label>
-      <input id="fq" type="search" placeholder="搜尋餐廳、料理或點餐方式…（例：敘敘苑、鰻魚飯、壽司郎、中文平板）" autocomplete="off">
+      <input id="fq" name="fq" type="search" placeholder="搜尋餐廳、料理或點餐方式…（例：敘敘苑、鰻魚飯、壽司郎、中文平板）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="foodDayFilters" role="group" aria-label="依天數篩選餐廳"></div>
     <div class="filters hscroll" id="foodTierFilters" role="group" aria-label="依等級篩選餐廳" hidden></div>
@@ -174,7 +174,7 @@
     <div class="box pack-add-bar">
       <div class="add-chk-row">
         <label class="sr-only" for="customChkInput">新增個人打包項目（僅存此裝置）</label>
-        <input id="customChkInput" type="text" placeholder="新增打包項目（例：雪鏡）" autocomplete="off">
+        <input id="customChkInput" name="customChkInput" type="text" placeholder="新增打包項目（例：雪鏡）…" autocomplete="off">
         <button type="button" class="btn primary btn-sm" id="addCustomChkBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>新增</span></button>
       </div>
     </div>
@@ -200,7 +200,7 @@
     </div>
     <div class="searchbox" id="mqWrap" hidden>
       <label class="sr-only" for="mq">搜尋地圖與圖表</label>
-      <input id="mq" type="search" placeholder="搜尋車站、景點、樓層、停車場、巴士…（例：東京站、晴空塔、忍野八海、西武巴士）" autocomplete="off">
+      <input id="mq" name="mq" type="search" placeholder="搜尋車站、景點、樓層、停車場、巴士…（例：東京站、晴空塔、忍野八海、西武巴士）" autocomplete="off">
     </div>
     <div class="filters hscroll" id="mapDayFilters" role="group" aria-label="依行程日篩選地圖"></div>
     <div class="filters hscroll" id="mapCatFilters" role="group" aria-label="依分類篩選地圖" hidden></div>
@@ -233,7 +233,7 @@
     <div class="modal-body">
       <div class="searchbox">
         <label class="sr-only" for="hubSearch">搜尋日語會話</label>
-        <input id="hubSearch" type="search" placeholder="搜尋關鍵字（例：免稅、置物櫃、雪胎）" autocomplete="off">
+        <input id="hubSearch" name="hubSearch" type="search" placeholder="搜尋關鍵字（例：免稅、置物櫃、雪胎）…" autocomplete="off">
       </div>
       <div class="filters hscroll" id="hubCats" role="group" aria-label="依旅途情境篩選日語會話"></div>
       <div id="partyBar" class="party-bar">
@@ -259,7 +259,7 @@
     <div class="modal-body">
       <div class="searchbox">
         <label class="sr-only" for="q">搜尋行程、訂票、時刻表與餐廳</label>
-        <input id="q" type="search" placeholder="搜尋景點、餐廳、班次、訂票提醒、時刻表…（例：晴空塔、はくたか、黑貓、樹冰祭、敘敘苑）" autocomplete="off">
+        <input id="q" name="q" type="search" placeholder="搜尋景點、餐廳、班次、訂票提醒、時刻表…（例：晴空塔、はくたか、黑貓、樹冰祭、敘敘苑）" autocomplete="off">
       </div>
       <div class="results" id="results"></div>
       <div id="searchHint" class="search-hint">輸入關鍵字即可一次搜尋 10 天行程、推薦餐廳、訂票提醒、交通時刻表與地圖圖庫。</div>
@@ -325,15 +325,15 @@
     <div class="modal-body">
       <div class="calc-rate-row">
         <label for="mRateInp">1 JPY =</label>
-        <input id="mRateInp" type="number" step="0.001" value="0.215" inputmode="decimal">
+        <input id="mRateInp" name="rate" type="number" step="0.001" value="0.215" inputmode="decimal" autocomplete="off">
         <span>TWD</span>
         <button type="button" class="btn btn-sm" id="rateLiveBtn"><span class="u-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></span><span>即時匯率</span></button>
       </div>
       <div id="rateNote" class="rate-note"></div>
       <div class="calc-row">
-        <div><label for="mJpyInp">日幣 (JPY ¥)</label><input id="mJpyInp" type="number" value="1000" inputmode="decimal"></div>
+        <div><label for="mJpyInp">日幣 (JPY ¥)</label><input id="mJpyInp" name="jpy" type="number" value="1000" inputmode="decimal" autocomplete="off"></div>
         <div class="calc-swap" aria-hidden="true">↔</div>
-        <div><label for="mTwdInp">台幣 (TWD $)</label><input id="mTwdInp" type="number" value="215" inputmode="decimal"></div>
+        <div><label for="mTwdInp">台幣 (TWD $)</label><input id="mTwdInp" name="twd" type="number" value="215" inputmode="decimal" autocomplete="off"></div>
       </div>
       <div class="preset-chips" id="mCalcPresets">
         <button type="button" data-jpy="500">¥500</button>
@@ -396,7 +396,7 @@
     <div class="mv-tabs hscroll" id="mvTabs" role="tablist" aria-label="地圖頁籤" hidden></div>
     <div class="mv-stage" id="mvStage" tabindex="0" aria-label="可縮放地圖檢視區（雙擊或使用下方按鈕縮放）">
       <div class="mv-loading" id="mvLoading">載入地圖中…</div>
-      <img class="mv-img" id="mvImg" alt="" draggable="false">
+      <img class="mv-img" id="mvImg" width="1600" height="1130" alt="" draggable="false">
       <div class="mv-hint" id="mvHint">雙指縮放・雙擊放大・拖曳移動</div>
     </div>
     <div class="mv-controls" id="mvControls" role="toolbar" aria-label="地圖縮放與瀏覽控制">
@@ -464,6 +464,6 @@
 <script src="../data/trip-data.js"></script>
 <script src="../data/places.js"></script>
 <script src="../data/maps-data.js"></script>
-<script src="app.js?v=77c"></script>
+<script src="app.js?v=77d"></script>
 </body>
 </html>

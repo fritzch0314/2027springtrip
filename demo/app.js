@@ -107,6 +107,8 @@ if (typeof TRIP_MAPS !== 'undefined') {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+const FMT_INT = new Intl.NumberFormat('zh-TW');
+const FMT_RATE_DATE = new Intl.DateTimeFormat('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' });
 const debounce = (fn, ms = 120) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 function bindSearchInput(el, fn, ms = 120){
   if (!el) return;
@@ -302,9 +304,10 @@ function openModal(modalSel, opts = {}){
 function closeModal(modalSel, opts = {}){
   const m = typeof modalSel === 'string' ? $(modalSel) : modalSel;
   if (!m) return;
+  const reg = modalRegistry.get(m) || {};
+  if (m.classList.contains('open') && !opts.force && !opts.fromPop && typeof reg.beforeClose === 'function' && reg.beforeClose(m) === false) return;
   const idx = modalStack.findIndex(x => x.el === m);
   const entry = idx >= 0 ? modalStack.splice(idx, 1)[0] : null;
-  const reg = modalRegistry.get(m) || {};
   m.classList.remove('open');
   if (m.classList.contains('sheet-wrap')){
     m.style.height = ''; m.style.top = ''; m.style.bottom = '';
@@ -324,10 +327,10 @@ function closeModal(modalSel, opts = {}){
   }
 }
 
-function bindModal(modalSel, closeSel, onClose){
+function bindModal(modalSel, closeSel, onClose, beforeClose){
   const m = $(modalSel);
   if (!m) return;
-  modalRegistry.set(m, { onClose: onClose || null });
+  modalRegistry.set(m, { onClose: onClose || null, beforeClose: beforeClose || null });
   if (closeSel) $(closeSel)?.addEventListener('click', () => closeModal(m));
   m.addEventListener('click', e => { if (e.target === m) closeModal(m); });
 }
@@ -431,7 +434,7 @@ function openMembersDialog(currentMembers){
         </div>
         <div class="member-add-row">
           <label class="sr-only" for="dlgNewMemberInp">新增成員名稱</label>
-          <input id="dlgNewMemberInp" type="text" placeholder="輸入新成員名稱（例：小明）" autocomplete="off">
+          <input id="dlgNewMemberInp" type="text" placeholder="輸入新成員名稱（例：小明）…" autocomplete="off">
           <button type="button" class="btn primary btn-sm" id="dlgAddMemberBtn">${uiIcon('plus')}<span>新增</span></button>
         </div>
         <div class="member-foot-row">
@@ -918,6 +921,7 @@ function go(view, push=true){
   if ($('#banner')) $('#banner').style.display = view === 'day' ? '' : 'none';
   if ($('#tzFoot')) $('#tzFoot').hidden = !(view === 'day' || view === 'transit' || view === 'booking');
   document.body.classList.toggle('on-expense', view === 'expense');
+  if (view !== 'expense') { document.body.classList.remove('fab-visible'); $('#expFab')?.classList.remove('show'); }
   if (dirtyViews.has(view)) renderViewByName(view);
   else if (view === 'expense') autoLiveRate();
   else if (view === 'maps') refreshMapOfflineStatus();
@@ -997,7 +1001,7 @@ function formatRateDate(raw){
   if (/^\d{4}\/\d{2}\/\d{2}$/.test(String(raw))) return String(raw);
   const dt = new Date(raw);
   if (isNaN(dt.getTime())) return String(raw);
-  return `${dt.getFullYear()}/${String(dt.getMonth()+1).padStart(2,'0')}/${String(dt.getDate()).padStart(2,'0')}`;
+  return FMT_RATE_DATE.format(dt);
 }
 function showRateNote(msg, iconKey){
   const el = $('#rateNote'); if (!el) return;
@@ -1228,7 +1232,7 @@ function openGuideModal(key){
       <div class="vg-maps-hd">${uiIcon('mapFold')}<span>對應官方高解析原圖（點擊可雙指縮放）</span></div>
       <div class="vg-maps-row">
         ${linkedMaps.map(m => `<button type="button" class="vg-map-btn" onclick="openMapViewer('${esc(m.id)}')">
-          <img src="${esc(m.thumb)}" alt="" loading="lazy">
+          <img src="${esc(m.thumb)}" width="64" height="48" alt="" loading="lazy">
           <span><b>${esc(m.title)}</b><small>${esc(m.subtitle)}</small></span>
         </button>`).join('')}
       </div>
@@ -1314,6 +1318,7 @@ function mvLoadPage(idx){
   img.classList.remove('is-loaded');
   img.alt = `${m.title} — ${pg.label}`;
   img.onload = () => {
+    if (img.naturalWidth) { img.width = img.naturalWidth; img.height = img.naturalHeight; }
     if (loading) { loading.hidden = true; loading.classList.remove('is-error'); }
     img.classList.add('is-loaded');
     mvResetZoom(false);
@@ -1433,6 +1438,7 @@ function openMapViewer(mapId, pageIdx = 0){
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     stage.setPointerCapture(e.pointerId);
     mvState.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    stage.classList.toggle('is-interacting', mvState.pointers.size > 0);
 
     if (mvState.pointers.size === 1) {
       const now = Date.now();
@@ -1489,6 +1495,7 @@ function openMapViewer(mapId, pageIdx = 0){
 
   const endPtr = e => {
     mvState.pointers.delete(e.pointerId);
+    stage.classList.toggle('is-interacting', mvState.pointers.size > 0);
     if (mvState.pointers.size === 1) {
       const [rem] = Array.from(mvState.pointers.values());
       mvState.panStartX = rem.x;
@@ -1706,7 +1713,7 @@ function renderMaps(){
     return `<article class="box map-card">
       <div class="map-thumb-wrap">
         <button type="button" class="map-thumb-btn" onclick="openMapViewer('${esc(m.id)}')" aria-label="開啟 ${esc(m.title)} 縮放檢視">
-          <img src="${esc(m.thumb)}" data-thumb-src="${esc(m.thumb)}" alt="${esc(m.title)}" loading="lazy">
+          <img src="${esc(m.thumb)}" data-thumb-src="${esc(m.thumb)}" width="480" height="300" alt="${esc(m.title)}" loading="lazy">
           <span class="map-offline-badge" data-map-offline="${esc(m.id)}" hidden>✓ 已離線</span>
           ${m.pages.length > 1 ? `<span class="map-page-badge">${m.pages.length} 頁</span>` : ''}
         </button>
@@ -1729,7 +1736,7 @@ function renderMaps(){
         <div class="map-sub">${esc(m.subtitle)}</div>
         <div class="map-card-foot">
           <button type="button" class="btn primary btn-sm" onclick="openMapViewer('${esc(m.id)}')">${uiIcon('map')}<span>縮放檢視</span></button>
-          <a class="btn btn-sm" href="${esc(m.driveUrl)}" target="_blank" rel="noopener">${uiIcon('external')}<span>Drive PDF</span></a>
+          <a class="btn btn-sm" href="${esc(m.driveUrl)}" target="_blank" rel="noopener">${uiIcon('external')}<span translate="no">Drive PDF</span></a>
         </div>
       </div>
     </article>`;
@@ -3067,14 +3074,16 @@ const TT_CAT_ICONS = {
 };
 
 function scrollActiveFilter(sel, smooth = true){
-  const box = $(sel);
-  if (!box || typeof box.scrollTo !== 'function' || !box.clientWidth) return;
-  const active = box.querySelector('[aria-pressed="true"]');
-  if (!active) return;
-  const br = box.getBoundingClientRect();
-  const ar = active.getBoundingClientRect();
-  const targetLeft = box.scrollLeft + (ar.left - br.left) - (box.clientWidth - ar.width) / 2;
-  box.scrollTo({left: Math.max(0, targetLeft), behavior: smooth ? 'smooth' : 'auto'});
+  requestAnimationFrame(() => {
+    const box = $(sel);
+    if (!box || typeof box.scrollTo !== 'function' || !box.clientWidth) return;
+    const active = box.querySelector('[aria-pressed="true"]');
+    if (!active) return;
+    const br = box.getBoundingClientRect();
+    const ar = active.getBoundingClientRect();
+    const targetLeft = box.scrollLeft + (ar.left - br.left) - (box.clientWidth - ar.width) / 2;
+    box.scrollTo({left: Math.max(0, targetLeft), behavior: smooth ? 'smooth' : 'auto'});
+  });
 }
 
 function renderTimetables(){
@@ -3370,7 +3379,7 @@ bindSearchInput($('#q'), e => {
     return;
   }
   $('#results').innerHTML = `<p class="search-count">找到 ${hits.length} 筆結果</p>` + hits.map((h, idx) =>
-    `<button type="button" class="r" data-hit="${idx}"><small>${esc(h.label)}</small><div class="search-r-row">${uiIcon(h.iconKey)}<span>${highlight(h.txt)}</span></div></button>`).join('');
+    `<button type="button" class="r" data-hit="${idx}"><small>${esc(h.label)}</small><span class="search-r-row">${uiIcon(h.iconKey)}<span>${highlight(h.txt)}</span></span></button>`).join('');
   $('#results').querySelectorAll('.r').forEach(b => b.onclick = () => {
     const h = hits[+b.dataset.hit];
     closeModal('#searchModal', { keepHistory: true });
@@ -4125,8 +4134,8 @@ function renderInfo(){
       <a class="sos-pill wide" href="tel:+81-3-3280-7811"><span>${uiIcon('phone')}<span>駐日代表處緊急電話</span></span><b>03-3280-7811</b></a>
     </div>
     <div class="info-links">
-      <a class="btn btn-sm" href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">${uiIcon('external')}<span>Visit Japan Web（入境手續官網）↗</span></a>
-      <a class="btn btn-sm" href="https://docs.google.com/spreadsheets/d/1vtYwFh8HCuyi-NK5nKBQ1AQyYui49a9xOxsQALGGbRw/edit" target="_blank" rel="noopener">${uiIcon('external')}<span>原始行程表（Google 試算表）↗</span></a>
+      <a class="btn btn-sm" href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">${uiIcon('external')}<span><span translate="no">Visit Japan Web</span><span class="nowrap-num">（入境官網）↗</span></span></a>
+      <a class="btn btn-sm" href="https://docs.google.com/spreadsheets/d/1vtYwFh8HCuyi-NK5nKBQ1AQyYui49a9xOxsQALGGbRw/edit" target="_blank" rel="noopener">${uiIcon('external')}<span>原始行程表（<span translate="no">Google</span> 試算表）↗</span></a>
     </div>
     <div class="info-btn-row">
       <button type="button" class="btn btn-sm" id="printTripBtn">${uiIcon('print')}<span>列印行程表</span></button>
@@ -4158,7 +4167,7 @@ function renderInfo(){
       </div>
     ` : `
       <div class="cloud-row">
-        <input id="cloudRoomInp" class="cloud-inp" type="text" value="${esc(fb.room)}" placeholder="輸入家族房間碼（例：kanto2027）" aria-label="家族同步房間碼" autocomplete="off">
+        <input id="cloudRoomInp" class="cloud-inp" type="text" value="${esc(fb.room)}" placeholder="輸入家族房間碼（例：kanto2027）…" aria-label="家族同步房間碼" autocomplete="off" spellcheck="false">
         <button type="button" class="btn primary btn-sm" id="joinRoomBtn">${uiIcon('cloud')}<span>加入／建立</span></button>
       </div>
     `}
@@ -4170,7 +4179,7 @@ function renderInfo(){
           <button type="button" class="btn btn-sm" id="toggleImportSyncBtn">${uiIcon('upload')}<span>匯入離線代碼</span></button>
         </div>
         <div id="syncImportWrap" class="sync-wrap" hidden>
-          <textarea id="syncCodeInp" rows="3" placeholder="貼上家人分享的 KANTO2027:… 代碼" aria-label="離線同步代碼" autocomplete="off"></textarea>
+          <textarea id="syncCodeInp" rows="3" placeholder="貼上家人分享的 KANTO2027:… 代碼…" aria-label="離線同步代碼" autocomplete="off" spellcheck="false"></textarea>
           <div class="info-btn-row">
             <button type="button" class="btn primary btn-sm" id="applySyncBtn">${uiIcon('check')}<span>確認套用</span></button>
             <button type="button" class="btn btn-sm" id="cancelSyncBtn">取消</button>
@@ -4200,8 +4209,8 @@ function renderInfo(){
     <button type="button" class="dev-adv-trigger" id="toggleDevFbBtn" aria-expanded="false">${uiIcon('settings')}<span>開發者進階設定（選填 Firebase）</span></button>
     <div class="dev-fb-wrap" id="devFbWrap" hidden>
       <div class="cloud-row">
-        <input id="fbProjInp" class="cloud-inp" type="text" value="${esc(fb.projectId)}" placeholder="Firebase Project ID（必填）" aria-label="Firebase Project ID" autocomplete="off">
-        <input id="fbKeyInp" class="cloud-inp" type="text" value="${esc(fb.apiKey)}" placeholder="Web API Key（選填）" aria-label="Firebase Web API Key" autocomplete="off">
+        <input id="fbProjInp" class="cloud-inp" type="text" value="${esc(fb.projectId)}" placeholder="Firebase Project ID（必填）…" aria-label="Firebase Project ID" autocomplete="off" spellcheck="false">
+        <input id="fbKeyInp" class="cloud-inp" type="text" value="${esc(fb.apiKey)}" placeholder="Web API Key（選填）…" aria-label="Firebase Web API Key" autocomplete="off" spellcheck="false">
         <button type="button" class="btn btn-sm" id="saveFbCfgBtn">${uiIcon('check')}<span>儲存</span></button>
       </div>
     </div></div>`;
@@ -4720,13 +4729,55 @@ if (window.visualViewport){
   window.visualViewport.addEventListener('resize', syncSheetViewport);
   window.visualViewport.addEventListener('scroll', syncSheetViewport);
 }
+let expModalInitSnap = '';
+let expDiscardPromptOpen = false;
+function getExpFormSnapshot(){
+  const form = $('#expForm');
+  if (!form) return '';
+  const cat = form.querySelector('#expChips button[data-v][aria-pressed="true"]')?.dataset.v || '';
+  const payer = form.querySelector('#expPayerGroup button[data-p][aria-pressed="true"]')?.dataset.p || '';
+  const split = [...form.querySelectorAll('#expWho button[aria-pressed="true"]')].map(b => b.dataset.s).join(',');
+  const method = form.querySelector('#expMethodGroup button[data-m][aria-pressed="true"]')?.dataset.m || '';
+  return JSON.stringify({
+    amt: ($('#expJpy')?.value || '').trim(),
+    desc: ($('#expDesc')?.value || '').trim(),
+    cur: expState.cur,
+    day: $('#expDay')?.value || '',
+    cat, payer, split, method
+  });
+}
+function isExpFormDirty(){
+  return !!($('#expFormModal')?.classList.contains('open') && expModalInitSnap && getExpFormSnapshot() !== expModalInitSnap);
+}
+window.addEventListener('beforeunload', ev => {
+  if (isExpFormDirty()) {
+    ev.preventDefault();
+    ev.returnValue = '';
+  }
+});
 function resetExpModalState(){
   expState.editId = null;
+  expModalInitSnap = '';
 }
 function closeExpModal(){
-  closeModal('#expFormModal');
+  closeModal('#expFormModal', { force: true });
 }
-bindModal('#expFormModal', '#closeExpModalBtn', resetExpModalState);
+bindModal('#expFormModal', '#closeExpModalBtn', resetExpModalState, () => {
+  if (!isExpFormDirty()) return true;
+  if (expDiscardPromptOpen) return false;
+  expDiscardPromptOpen = true;
+  openConfirmDialog({
+    title: '捨棄未儲存的記帳？',
+    message: '表單內容尚未儲存，確定要關閉嗎？',
+    confirmText: '捨棄並關閉',
+    cancelText: '繼續編輯',
+    danger: true
+  }).then(ok => {
+    expDiscardPromptOpen = false;
+    if (ok) closeExpModal();
+  });
+  return false;
+});
 $('#expModalSaveBtn')?.addEventListener('click', () => {
   const f = $('#expForm');
   if (f) f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', {cancelable:true}));
@@ -4776,7 +4827,7 @@ function openExpModal(editId = null, dupSource = null){
             <button type="button" data-cur="JPY" aria-pressed="${formCur === 'JPY'}">¥ 日幣</button>
             <button type="button" data-cur="TWD" aria-pressed="${formCur === 'TWD'}">$ 台幣</button>
           </div>
-          <input id="expJpy" type="number" inputmode="decimal" min="1" step="any" value="${esc(String(formAmt))}" placeholder="${formCur === 'JPY' ? '輸入日幣金額' : '輸入台幣金額'}" enterkeyhint="done" required aria-label="金額" aria-describedby="expAmtErr">
+          <input id="expJpy" type="number" inputmode="decimal" min="1" step="any" value="${esc(String(formAmt))}" placeholder="${formCur === 'JPY' ? '輸入日幣金額…' : '輸入台幣金額…'}" enterkeyhint="done" required aria-label="金額" aria-describedby="expAmtErr">
         </div>
         <div class="exp-conv-preview" id="expConvPreview"></div>
         <div class="exp-field-err" id="expAmtErr" role="alert" hidden></div>
@@ -4789,7 +4840,7 @@ function openExpModal(editId = null, dupSource = null){
       </div>
 
       <!-- 3. 項目說明（選填全寬） -->
-      <input id="expDesc" value="${esc(formDesc)}" placeholder="項目說明（選填，留空則用類別名稱）" autocomplete="off" enterkeyhint="done" aria-label="項目說明">
+      <input id="expDesc" value="${esc(formDesc)}" placeholder="項目說明（選填，留空則用類別名稱）…" autocomplete="off" enterkeyhint="done" aria-label="項目說明">
 
       <!-- 4. 付款人 & 分攤成員 -->
       <div class="exp-people-grid">
@@ -4856,11 +4907,11 @@ function openExpModal(editId = null, dupSource = null){
     const splitCnt = body.querySelectorAll('#expWho button[aria-pressed="true"]').length;
     const twdTotal = expState.cur === 'JPY' ? Math.round(raw * rate) : Math.round(raw);
     if (expState.cur === 'JPY') {
-      const each = splitCnt > 0 ? ` · ${splitCnt}人分攤每人約 NT$${Math.round(twdTotal / splitCnt).toLocaleString()}` : '';
-      pv.textContent = `≈ NT$${twdTotal.toLocaleString()}${each}`;
+      const each = splitCnt > 0 ? ` · ${splitCnt}人分攤每人約 NT$${FMT_INT.format(Math.round(twdTotal / splitCnt))}` : '';
+      pv.textContent = `≈ NT$${FMT_INT.format(twdTotal)}${each}`;
     } else {
       pv.textContent = splitCnt > 0
-        ? `${splitCnt}人分攤 · 每人 NT$${Math.round(twdTotal / splitCnt).toLocaleString()}（台幣鎖定）`
+        ? `${splitCnt}人分攤 · 每人 NT$${FMT_INT.format(Math.round(twdTotal / splitCnt))}（台幣鎖定）`
         : '台幣原幣鎖定（不隨匯率變動）';
     }
   };
@@ -4961,7 +5012,7 @@ function openExpModal(editId = null, dupSource = null){
       showToast('✅ 已更新記帳項目');
     } else {
       nextList.push(entry);
-      const amtLbl = expState.cur === 'TWD' ? `NT$${Math.round(rawAmt).toLocaleString()}` : `¥${Math.round(jpy).toLocaleString()}`;
+      const amtLbl = expState.cur === 'TWD' ? `NT$${FMT_INT.format(Math.round(rawAmt))}` : `¥${FMT_INT.format(Math.round(jpy))}`;
       showToast(`✅ 已記帳：${desc} ${amtLbl}`);
     }
     EXP.saveRaw(nextList);
@@ -4973,6 +5024,7 @@ function openExpModal(editId = null, dupSource = null){
 
   openModal('#expFormModal', { autoFocusSel: formAmt ? '#expDesc' : '#expJpy', desktopOnlyFocus: true });
   syncSheetViewport();
+  expModalInitSnap = getExpFormSnapshot();
   $('#expChips button[aria-pressed="true"]')?.scrollIntoView({inline:'nearest', block:'nearest'});
 }
 
@@ -4987,8 +5039,8 @@ function renderExp(){
   let twdOrigSum = 0, twdOrigCnt = 0, jpyOrigSum = 0, jpyOrigCnt = 0, jpyOrigTwd = 0;
   const {paid, share, bal, tx} = EXP.settle(rate);
   const settledMap = EXP.settled();
-  const fJpy = n => '¥' + Math.round(n).toLocaleString();
-  const fTwdVal = n => 'NT$' + Math.round(n).toLocaleString();
+  const fJpy = n => '¥' + FMT_INT.format(Math.round(n));
+  const fTwdVal = n => 'NT$' + FMT_INT.format(Math.round(n));
 
   // Day counts for filter chips (only show days that have entries!)
   const dayCounts = {};
@@ -5101,7 +5153,7 @@ function renderExp(){
               <option value="TWD" ${expState.filterCur === 'TWD' ? 'selected' : ''}>台幣原幣</option>
               <option value="JPY" ${expState.filterCur === 'JPY' ? 'selected' : ''}>日幣原幣</option>
             </select>
-            <input id="expSearchInp" type="search" value="${esc(expState.q)}" placeholder="搜尋項目" aria-label="搜尋記帳項目" autocomplete="off">
+            <input id="expSearchInp" type="search" value="${esc(expState.q)}" placeholder="搜尋項目…" aria-label="搜尋記帳項目" autocomplete="off">
           </div>
           <div id="expLedgerDynamic"></div>
         </div>
@@ -5142,17 +5194,17 @@ function renderExp(){
                   const sign = bTwd > 0 ? '+' : bTwd < 0 ? '-' : '';
                   const active = expState.member === n ? 'is-selected' : '';
                   return list.length
-                    ? `<tr class="exp-bal-row ${active}" data-member="${esc(n)}" tabindex="0" role="button" aria-pressed="${expState.member === n}" title="點擊查看 ${esc(n)} 相關明細">
-                        <td><b>${esc(n)}</b><span class="exp-bal-chev" aria-hidden="true">›</span></td>
+                    ? `<tr class="exp-bal-row ${active}" data-member="${esc(n)}">
+                        <td><button type="button" class="exp-bal-btn" data-member-btn="${esc(n)}" aria-pressed="${expState.member === n}" title="點擊查看 ${esc(n)} 相關明細"><b>${esc(n)}</b><span class="exp-bal-chev" aria-hidden="true">›</span></button></td>
                         <td>${fTwdVal(paid[n] || 0)}</td>
                         <td>${fTwdVal(share[n] || 0)}</td>
-                        <td class="exp-bal-net ${cls}">${sign}NT$${Math.abs(bTwd).toLocaleString()}</td>
+                        <td class="exp-bal-net ${cls}">${sign}NT$${FMT_INT.format(Math.abs(bTwd))}</td>
                       </tr>`
                     : `<tr class="exp-bal-row is-static">
                         <td><b>${esc(n)}</b></td>
                         <td>${fTwdVal(paid[n] || 0)}</td>
                         <td>${fTwdVal(share[n] || 0)}</td>
-                        <td class="exp-bal-net ${cls}">${sign}NT$${Math.abs(bTwd).toLocaleString()}</td>
+                        <td class="exp-bal-net ${cls}">${sign}NT$${FMT_INT.format(Math.abs(bTwd))}</td>
                       </tr>`;
                 }).join('')}
               </tbody>
@@ -5167,12 +5219,12 @@ function renderExp(){
           </div>
           <div class="exp-cur-grid">
             <button type="button" class="exp-pm-box is-clickable" data-drill-cur="TWD" aria-pressed="${expState.filterCur === 'TWD'}">
-              <div class="exp-pm-hd"><span>台幣原幣（${twdOrigCnt} 筆）</span></div>
+              <span class="exp-pm-hd"><span>台幣原幣（${twdOrigCnt} 筆）</span></span>
               <b>${fTwdVal(twdOrigSum)}</b>
               <small>固定不隨匯率變動</small>
             </button>
             <button type="button" class="exp-pm-box is-clickable" data-drill-cur="JPY" aria-pressed="${expState.filterCur === 'JPY'}">
-              <div class="exp-pm-hd"><span>日幣原幣（${jpyOrigCnt} 筆）</span></div>
+              <span class="exp-pm-hd"><span>日幣原幣（${jpyOrigCnt} 筆）</span></span>
               <b>${fJpy(jpyOrigSum)}</b>
               <small>${jpyOrigCnt ? `≈ ${fTwdVal(jpyOrigTwd)}` : '0 筆'}</small>
             </button>
@@ -5183,7 +5235,7 @@ function renderExp(){
               const jSum = methodJpyOrig[pm] || 0;
               const cnt = methodCnt[pm] || 0;
               return `<button type="button" class="exp-pm-box is-clickable" data-drill-method="${esc(pm)}" aria-pressed="${expState.filterMethod === pm}">
-                <div class="exp-pm-hd"><span class="pm-ic">${EXP_METHOD_ICONS[pm]}</span><span>${esc(pm)}</span></div>
+                <span class="exp-pm-hd"><span class="pm-ic">${EXP_METHOD_ICONS[pm]}</span><span>${esc(pm)}</span></span>
                 <b>${fTwdVal(tSum)}</b>
                 <small>${jSum > 0 ? `含 ${fJpy(jSum)}` : (cnt > 0 ? '台幣原幣' : '0 筆')}</small>
               </button>`;
@@ -5208,8 +5260,8 @@ function renderExp(){
                 const pct = totalTwd ? Math.round(v / totalTwd * 100) : 0;
                 const [col] = expCatColor(c);
                 return `<button type="button" class="exp-bar-row is-clickable" data-drill-cat="${esc(c)}" aria-pressed="${expState.cat === c}">
-                  <div class="exp-bar-top"><span><i class="exp-dot" style="background:${col}"></i>${esc(c)}</span><span><b>${fTwdVal(v)}</b> <small>(${pct}%)</small></span></div>
-                  <div class="exp-bar-track"><i style="width:${pct}%;background:${col}"></i></div>
+                  <span class="exp-bar-top"><span><i class="exp-dot" style="background:${col}"></i>${esc(c)}</span><span><b>${fTwdVal(v)}</b> <small>(${pct}%)</small></span></span>
+                  <span class="exp-bar-track"><i style="width:${pct}%;background:${col}"></i></span>
                 </button>`;
               }).join('')}
             </div>
@@ -5236,7 +5288,7 @@ function renderExp(){
   // Scroll-aware FAB (only visible when Hero scrolls out on mobile ledger tab)
   let heroOutOfView = false;
   const syncFabVis = () => {
-    const show = heroOutOfView && expState.tab === 'ledger';
+    const show = heroOutOfView && expState.tab === 'ledger' && document.body.classList.contains('on-expense');
     $('#expFab')?.classList.toggle('show', show);
     document.body.classList.toggle('fab-visible', show);
   };
@@ -5344,20 +5396,20 @@ function renderExp(){
                 splitTxt,
                 e.method ? esc(normMethod(e.method)) : ''
               ].filter(Boolean);
-              const isOpen = expState.activeRowId === e.id;
-              return `<li class="${isOpen ? 'is-open' : ''}" data-row="${e.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
-                <div class="exp-li-body">
-                  <span class="exp-li-ic" style="background:${expCatColor(cat)[1]};border-color:${expCatColor(cat)[0]}33" title="${esc(cat)}">${esc(catIcon)}</span>
-                  <div class="exp-li-mid">
-                    <div class="exp-li-title">${esc(e.desc)}</div>
-                    <div class="exp-li-meta">${metaParts.join(' · ')}</div>
-                  </div>
-                  <div class="exp-li-amt">${twdOrig ? `<b>${fTwdVal(rowTwd)}</b><small>台幣原幣</small>` : `<b>${fJpy(e.jpy)}</b><small>≈ ${fTwdVal(rowTwd)}</small>`}</div>
-                </div>
+              const isOpen = String(expState.activeRowId) === String(e.id);
+              return `<li class="${isOpen ? 'is-open' : ''}">
+                <button type="button" class="exp-li-body" data-row-toggle="${esc(String(e.id))}" aria-expanded="${isOpen}">
+                  <span class="exp-li-ic" style="background:${expCatColor(cat)[1]};border-color:${expCatColor(cat)[0]}33" title="${esc(cat)}" aria-hidden="true">${esc(catIcon)}</span>
+                  <span class="exp-li-mid">
+                    <span class="exp-li-title">${esc(e.desc)}</span>
+                    <span class="exp-li-meta">${metaParts.join(' · ')}</span>
+                  </span>
+                  <span class="exp-li-amt">${twdOrig ? `<b>${fTwdVal(rowTwd)}</b><small>台幣原幣</small>` : `<b>${fJpy(e.jpy)}</b><small>≈ ${fTwdVal(rowTwd)}</small>`}</span>
+                </button>
                 ${isOpen ? `<div class="exp-li-actions">
-                  <button type="button" data-dup="${e.id}">${uiIcon('copy')}<span>複製這筆</span></button>
-                  <button type="button" data-edit="${e.id}">${uiIcon('edit')}<span>編輯這筆</span></button>
-                  <button type="button" class="danger" data-del="${e.id}">${uiIcon('trash')}<span>刪除</span></button>
+                  <button type="button" data-dup="${esc(String(e.id))}">${uiIcon('copy')}<span>複製這筆</span></button>
+                  <button type="button" data-edit="${esc(String(e.id))}">${uiIcon('edit')}<span>編輯這筆</span></button>
+                  <button type="button" class="danger" data-del="${esc(String(e.id))}">${uiIcon('trash')}<span>刪除</span></button>
                 </div>` : ''}
               </li>`;
             }).join('')}
@@ -5366,7 +5418,7 @@ function renderExp(){
       }).join('') : `<div class="exp-empty">
         <div>${list.length ? '沒有符合篩選條件的記帳項目。' : '還沒有記帳紀錄，點下方按鈕即可開始自動分帳。'}</div>
         ${!list.length ? `<div class="exp-empty-acts">
-          <button type="button" class="btn primary btn-sm" id="expEmptyAddBtn">+ 記第一筆</button>
+          <button type="button" class="btn primary btn-sm" id="expEmptyAddBtn">${uiIcon('plus')}<span>記第一筆</span></button>
         </div>` : ''}
       </div>`}
       ${sortedGroupKeys.length && list.length <= 3 ? `<div class="exp-hint-tip">${uiIcon('alert')} 點擊任一筆明細即可複製、編輯或刪除</div>` : ''}
@@ -5378,36 +5430,28 @@ function renderExp(){
       el.querySelectorAll('.exp-bal-row.is-selected').forEach(r => r.classList.remove('is-selected'));
       updateLedgerDynamic();
     });
-    dyn.querySelectorAll('.exp-list-v2 li[data-row]').forEach(li => {
-      const toggleRow = ev => {
-        if (ev.target.closest('button')) return;
-        const id = +li.dataset.row;
-        expState.activeRowId = expState.activeRowId === id ? null : id;
+    dyn.querySelectorAll('[data-row-toggle]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.rowToggle;
+        expState.activeRowId = String(expState.activeRowId) === String(id) ? null : id;
         updateLedgerDynamic();
-      };
-      li.addEventListener('click', toggleRow);
-      li.addEventListener('keydown', ev => {
-        if (ev.target !== li) return;
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          toggleRow(ev);
-        }
       });
     });
     dyn.querySelectorAll('[data-dup]').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
-      const srcItem = list.find(x => x.id === +b.dataset.dup);
+      const srcItem = list.find(x => String(x.id) === String(b.dataset.dup));
       if (srcItem) openExpModal(null, srcItem);
     });
     dyn.querySelectorAll('[data-edit]').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
-      openExpModal(+b.dataset.edit);
+      const hit = list.find(x => String(x.id) === String(b.dataset.edit));
+      openExpModal(hit ? hit.id : b.dataset.edit);
     });
     dyn.querySelectorAll('[data-del]').forEach(b => b.onclick = async ev => {
       ev.stopPropagation();
-      const id = +b.dataset.del;
+      const id = b.dataset.del;
       const raw = EXP.rawList();
-      const pos = raw.findIndex(x => x.id === id);
+      const pos = raw.findIndex(x => String(x.id) === String(id));
       const item = pos >= 0 ? raw[pos] : null;
       const ok = await openConfirmDialog({
         title: '刪除記帳項目',
@@ -5416,7 +5460,7 @@ function renderExp(){
         danger: true
       });
       if (!ok) return;
-      if (expState.activeRowId === id) expState.activeRowId = null;
+      if (String(expState.activeRowId) === String(id)) expState.activeRowId = null;
       if (pos >= 0) {
         raw[pos] = { ...item, deleted: true, updatedAt: Date.now() };
         EXP.saveRaw(raw);
@@ -5495,7 +5539,7 @@ function renderExp(){
   el.querySelectorAll('[data-drill-method]').forEach(b => b.onclick = () => applyExpDrill('filterMethod', b.dataset.drillMethod, b.dataset.drillMethod));
   el.querySelectorAll('[data-drill-cat]').forEach(b => b.onclick = () => applyExpDrill('cat', b.dataset.drillCat, b.dataset.drillCat));
 
-  // Click or keyboard-activate member in balance table -> jump to ledger filtered by that member
+  // Click member in balance table -> jump to ledger filtered by that member
   el.querySelectorAll('.exp-bal-row[data-member]').forEach(tr => {
     const activateMember = () => {
       const name = tr.dataset.member;
@@ -5512,13 +5556,9 @@ function renderExp(){
         }
       }
     };
-    tr.onclick = activateMember;
-    tr.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter' || ev.key === ' ') {
-        ev.preventDefault();
-        activateMember();
-      }
-    });
+    const btn = tr.querySelector('[data-member-btn]');
+    if (btn) btn.onclick = activateMember;
+    tr.onclick = ev => { if (!ev.target.closest('button')) activateMember(); };
   });
 
   // Settled checkboxes (re-render to update unsettled count & all-settled badge)
