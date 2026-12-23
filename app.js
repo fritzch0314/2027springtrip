@@ -88,7 +88,7 @@ const ALL_PHRASES = [
    全域設定與工具函式
    ========================================================= */
 const APP_CONFIG = {
-  version: 'v77',
+  version: 'v78',
   storagePrefix: 'kanto27_',
   tripStart: [2027, 2, 1],
   defaultRate: 0.215,
@@ -2326,7 +2326,7 @@ function renderDay(){
       const dedupTt = p.ttIds.filter(tid => {
         if (!p.bkId) return true;
         const tObj = TIMETABLES.find(x => x.id === tid);
-        return !(tObj && /線上購票|e-ticket/i.test(tObj.title));
+        return !(tObj && /線上購票|線上預訂|e-ticket/i.test(tObj.title));
       });
       dedupTt.slice(0, 2).forEach(tid => pills.push(`<button type="button" class="chip-btn" onclick="jumpToTimetableId(${tid})">${uiIcon('clock')}<span>${esc(timetableChipLabel(tid))}</span></button>`));
     }
@@ -3444,7 +3444,7 @@ function renderHotels(){
       <ul>
         <li><b>Day 1（2/1）</b>：京成上野「池の端口」分搭 2 台計程車至 MIMARU（約 5 分，¥800／台）。</li>
         <li><b>Day 2 晚（2/2）第一段黑貓</b>：MIMARU 櫃檯寄大行李直送 <b>Fuji View Hotel</b>（指定 2/5），只留 2 晚輕裝。</li>
-        <li><b>Day 3（2/3）</b>：08:30 舒適 10 座包車（<code>#26KK222674165</code>）輕裝直赴輕井澤、15:30–16:00 西館 Check-in。</li>
+        <li><b>Day 3（2/3）</b>：08:00 舒適 10 座包車（<code>#26KK222674165</code>）輕裝直赴輕井澤、15:00 前西館 Check-in。</li>
         <li><b>Day 5（2/5）</b>：輕裝搭新幹線＋東京站八重洲南口 8 番富士急巴士 119 號（行動電源一律隨身）。</li>
         <li><b>Day 7 早（2/7）第二段黑貓</b>：Fuji View 櫃檯寄大行李直送 <b>&amp;Here TOKYO UENO</b>（指定 2/8）。</li>
         <li><b>Day 8（2/8）</b>：08:15 送家人至河口湖站 → 駕駛 ENEOS 加油、08:45 Toyota（船津4657）還車步行 7 分會合（若有大行李，東京站日本橋口搭 2 台計程車至 &amp;Here）。</li>

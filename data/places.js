@@ -203,5 +203,11 @@ const PLACE_INFO = {
   '麥當勞': {q:'マクドナルド 成田空港第1ターミナル', ja:'マクドナルド（成田空港 T1 4F）', ro:'Makudonarudo'},
   '味の街：藤屋': {q:'門前洋食 藤屋 軽井沢', ja:'門前洋食 藤屋 軽井沢店（味の街）', ro:'Monzen Youshoku Fujiya'},
   '松屋・吉野家': {q:'松屋 上野', ja:'松屋・吉野家', ro:'Matsuya / Yoshinoya'},
-  '3F 美食街': {q:'東京ソラマチ タベテラス 一風堂', ja:'東京ソラマチ 3F フードコート（一風堂・宮武讃岐うどん）', ro:'Tokyo Soramachi 3F Food Court'}
+  '3F 美食街': {q:'東京ソラマチ タベテラス 一風堂', ja:'東京ソラマチ 3F フードコート（一風堂・宮武讃岐うどん）', ro:'Tokyo Soramachi 3F Food Court'},
+  '老街現烤糰子': {q:'川越 一番街 焼きだんご', ja:'川越一番街 焼きだんご', ro:'Kawagoe Ichibangai Yakidango'},
+  '三本亭 成田空港第1ターミナル店': {q:'三本亭 成田空港第1ターミナル', ja:'三本亭 成田空港第1ターミナル店（3F 保安検査後）', ro:'Mitsumototei (Narita T1 3F)'},
+  'JAPANESE GRILL & CRAFT BEER TATSU': {q:'JAPANESE GRILL CRAFT BEER TATSU 成田空港第1ターミナル', ja:'JAPANESE GRILL & CRAFT BEER TATSU（成田空港 T1 3F）', ro:'Japanese Grill & Craft Beer Tatsu'},
+  'Tokyo Food Bar': {q:'Tokyo Food Bar 成田空港第1ターミナル', ja:'Tokyo Food Bar（成田空港 T1 南ウイング 3F）', ro:'Tokyo Food Bar (Narita T1 3F)'},
+  '麥當勞 Terminal 1 3F 店': {q:'マクドナルド 成田空港第1ターミナル', ja:'マクドナルド 成田空港第1ターミナル 3F店', ro:'Makudonarudo (Narita T1 3F)'},
+  '7-Eleven 成田空港第1ターミナル店': {q:'セブン-イレブン 成田空港第1ターミナル店', ja:'セブン-イレブン 成田空港第1ターミナル店（3F 保安検査後）', ro:'Sebun Irebun (Narita T1 3F)'}
 };
